@@ -15,7 +15,7 @@ l'application ne demande même pas l'accès à internet.
 
     make test          # tests JVM
     make apk           # APK de développement
-    make install-apk   # version optimisée, sur l'appareil branché
+    make install-apk   # l'installer sur l'appareil branché
 
 ## Où est quoi
 
@@ -30,9 +30,9 @@ l'application ne demande même pas l'accès à internet.
 
 La version de développement accepte des raccourcis :
 
-    adb shell am start -n org.moflo.app/.MainActivity --es seed luna7 --ei days 25 \\
+    adb shell am start -n org.moflo.app/.MainActivity --es seed luna7 --ei days 25 \
       --ei moments 200 --es topics SPORT,SPACE --es tricks SPIN --es activity DANCE
     adb shell am start -n org.moflo.app/.MainActivity --es guest kiwi22   # une rencontre
     adb shell am start -n org.moflo.app/.MainActivity --ez egg true       # revenir à l'œuf
 
-Ces commandes remplacent la créature du téléphone.
+`seed` et `egg` remplacent la créature du téléphone.
