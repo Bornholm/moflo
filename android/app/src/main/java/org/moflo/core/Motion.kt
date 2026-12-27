@@ -18,7 +18,7 @@ enum class Puff { HEART, NOTE, SLEEP, STAR, CRUMB, DROP, QUESTION }
 enum class Clip(val seconds: Double) {
     SPIN(1.3), JUMP(1.1), WAVE(1.9), DANCE(3.6), ROLL(1.7), SING(3.0), EAT(2.6), NOD(.9), SHAKE(1.0), LAUGH(1.3),
     YAWN(1.9), STRETCH(2.0), SNIFF(1.5), HIDE(2.0), STARTLE(.7), CUDDLE(1.6), SCRIBBLE(3.0), TILT(1.6), PEEK(2.2),
-    HEADER(.72), KICK(.66), KNOCK(1.3), DIZZY(2.6);
+    HEADER(.72), KICK(.66), KNOCK(1.3), DIZZY(2.6), READ(4.2), BUILD(1.7);
 
     companion object {
         /** L'instant de l'impact, en part de la durée. */
@@ -117,7 +117,10 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
     /** Elle glisse : vitesse sur le côté, quand on penche le téléphone. */
     var slip = .0
 
-    fun grab() { held = true; hush(); halt(); handX = pose.x; handY = air; drop = .0; bump(2.0) }
+    /** À quelle profondeur la main le tient : au-dessus de son lit, il descend dedans. */
+    var handDepth = .0
+
+    fun grab() { held = true; handDepth = .0; hush(); halt(); handX = pose.x; handY = air; drop = .0; bump(2.0) }
     fun hand(x: Double, y: Double) { handX = x.coerceIn(-1.7, 1.7); handY = y.coerceIn(.0, 4.5) }
     fun release() { held = false; drop = .0; goalX = pose.x.coerceIn(-reach, reach) }
 
@@ -200,8 +203,8 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
         if (!asleep) when (c) {
             Clip.SPIN -> noise(Noise.WHOOSH); Clip.JUMP, Clip.HEADER -> noise(Noise.HOP); Clip.DANCE -> noise(Noise.DANCE); Clip.ROLL -> noise(Noise.RUSTLE); Clip.SING -> noise(Noise.SING)
             Clip.EAT -> noise(Noise.MUNCH); Clip.SHAKE -> noise(Noise.GRUMBLE); Clip.LAUGH -> noise(Noise.LAUGH); Clip.YAWN -> noise(Noise.YAWN); Clip.STRETCH -> noise(Noise.STRETCH)
-            Clip.SNIFF -> noise(Noise.SNIFF); Clip.STARTLE -> noise(Noise.GASP); Clip.CUDDLE -> noise(Noise.COO); Clip.SCRIBBLE -> noise(Noise.RUSTLE); Clip.DIZZY -> noise(Noise.DIZZY)
-            Clip.WAVE, Clip.NOD, Clip.HIDE, Clip.TILT, Clip.PEEK, Clip.KICK, Clip.KNOCK -> {}
+            Clip.SNIFF -> noise(Noise.SNIFF); Clip.STARTLE -> noise(Noise.GASP); Clip.CUDDLE -> noise(Noise.COO); Clip.SCRIBBLE -> noise(Noise.RUSTLE); Clip.DIZZY -> noise(Noise.DIZZY); Clip.READ -> noise(Noise.RUSTLE)
+            Clip.WAVE, Clip.NOD, Clip.HIDE, Clip.TILT, Clip.PEEK, Clip.KICK, Clip.KNOCK, Clip.BUILD -> {}
         }
         clip = c; clipAt = .0; emitted = 0; aim = null; hit = null; rush = 1.0; cut = 99.0; from = yaw.value; jumps = 0
     }
@@ -300,6 +303,8 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
                 Clip.TILT -> { wantRoll = .38 * hump(t) * side; look = Look.CURIOUS; earGoal = .3 }
                 Clip.KNOCK -> { val h = hump(t, .2); val beat = abs(sin(t * PI * 3)); limbs[if (side < 0) 0 else 1] = (-1.5 - .45 * beat) * h; wantYaw = -.12 * side; wantPitch = -.12 * h; look = Look.CURIOUS; earGoal = .4; if (t > .2 && emitted == 0) { emitted = 1; noise(Noise.KNOCK) } }
                 Clip.DIZZY -> { val h = hump(t, .2); val w = clipAt * 7; wantRoll = .34 * sin(w) * h; wantPitch = .24 * cos(w) * h; roll = .13 * sin(w * .5) * h; wantYaw = facing + .5 * sin(w * .5) * h; limbs[0] = .3 * sin(w) * h; limbs[1] = -.3 * sin(w) * h; look = if (t < .8) Look.SLEEPY else Look.CURIOUS; earGoal = -.4 * h; every(6, Puff.STAR) }
+                Clip.READ -> { val h = hump(t, .12); wantPitch = .34 * h; wantHeadYaw = .22 * sin(clipAt * 2.6) * h; limbs[0] = -1.15 * h; limbs[1] = -1.15 * h; look = if (t > .8) Look.HAPPY else Look.NEUTRAL; lid = .18 * h; earGoal = .1 }
+                Clip.BUILD -> { val h = hump(t, .3); limbs[if (facing > 0) 0 else 1] = -1.7 * h + .2 * sin(clipAt * 9); wantPitch = .18 * h; wantRoll = (if (facing > 0) .1 else -.1) * h; wantSquash = 1 + .08 * h; look = Look.CURIOUS; earGoal = .35 }
                 Clip.PEEK -> { wantYaw = 2.6 * side + if (t > .55) -2.4 * side * hump((t - .55) / .45, .3) else .0; look = if (t > .6) Look.CURIOUS else rest }
             }
             if (t >= 1 || clipAt >= cut) { if (c == Clip.ROLL && t >= 1) { rolled += 2 * PI * side; roll = .0 }; clip = null; aim = null; hit = null }
@@ -310,7 +315,7 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
         // Dans la main : le corps suit avec un temps de retard, les pattes pendent.
         if (held) {
             val x = p.x
-            p.x = lag(p.x, handX, 16.0, dt); air = lag(air, handY, 16.0, dt); p.depth = lag(p.depth, .0, 8.0, dt)
+            p.x = lag(p.x, handX, 16.0, dt); air = lag(air, handY, 16.0, dt); p.depth = lag(p.depth, handDepth, 8.0, dt)
             goalX = p.x; goalDepth = p.depth
             if (dt > 0) hang = lag(hang, ((p.x - x) / dt).coerceIn(-4.0, 4.0), 12.0, dt)
             val f = if (asleep) .0 else fuss

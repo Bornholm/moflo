@@ -12,6 +12,7 @@ import org.moflo.core.Mesh
 import org.moflo.core.Part
 import org.moflo.core.Pose
 import org.moflo.core.Sheet
+import org.moflo.core.Talent
 import org.moflo.core.Topic
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -225,10 +226,10 @@ class Gl(private val detail: Int) {
     }
 
     /** Une créature prête à dessiner. À refaire quand elle grandit ou s'habille. */
-    inner class Body(val sheet: Sheet, val growth: Growth, worn: Set<Accessory>, emblem: Topic?) {
+    inner class Body(val sheet: Sheet, val growth: Growth, worn: Set<Accessory>, emblem: Topic?, bloom: Int = 0, calling: Talent? = null) {
         private val mesh = Mesh.of(sheet, growth, worn)
         private val vbo = buffer(mesh.vertices)
-        private val paint = Painter(sheet, growth, emblem)
+        private val paint = Painter(sheet, growth, emblem, bloom, calling)
         private val faces = arrayOfNulls<Int>(Look.entries.size)
         private val iris = texture(paint.iris(detail), mip = true)
         private val skin = texture(paint.skin(detail / 2), mip = true)

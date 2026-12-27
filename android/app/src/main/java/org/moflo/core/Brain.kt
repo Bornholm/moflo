@@ -37,6 +37,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     var lastTrick: Trick? = null
         private set
     private var lastTrickAt = 0L
+    private var bedAsked = 0L
 
     fun advance(now: Long) {
         // Une horloge reculée ne doit pas figer la créature.
@@ -50,9 +51,18 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     private fun growUp() {
         if (life.stage.ordinal > life.stageSeen.ordinal) {
             life.stageSeen = life.stage
-            life.remember(Event.STAGE, life.stage.name)
+            feast(Event.STAGE, life.stage.name)
+        }
+        val p = life.path
+        // Plusieurs saisons d'un coup après une longue absence : on ne fête que la dernière.
+        if (life.bloom > p.bloom) {
+            p.bloom = life.bloom
+            if (p.calling == null) p.calling = Talent.entries.maxByOrNull { p.practice[it.ordinal] }
+            feast(Event.BLOOM, "${p.bloom}")
         }
     }
+
+    private fun feast(e: Event, arg: String) { life.remember(e, arg); life.path.feasts += Souvenir(life.at, e, arg, life.age, life.worn.toSet()) }
 
     private fun step() {
         val l = life
@@ -64,6 +74,9 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         l.longing = toward(l.longing, .8, if (asleep) .02 else .1 + .1 * temper.social)
         l.fatigue = if (asleep) toward(l.fatigue, .0, if (l.activity == Activity.SLEEP) .45 else .3) else toward(l.fatigue, 1.0, .06 + .05 * (1 - temper.lively))
         l.boredom = toward(l.boredom, if (l.activity in FUN) .1 else .9, if (asleep) .02 else .35)
+        l.pride = toward(l.pride, .4, .02)
+        // Seul, il se console un peu avec ce que tu lui as laissé : la solitude ne tourne pas en rond.
+        if (l.activity == Activity.CHERISH) l.longing = toward(l.longing, .35, .9)
         // Livrée à elle-même, elle grignote : la faim ne devient jamais un drame.
         if (l.hunger > .78) l.hunger = .6
         // L'oubli, très lent : ce qui ne sert plus s'efface en quelques semaines.
@@ -78,7 +91,11 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     /** Une part de hasard qui ne dépend que de la créature, du moment et du sujet. */
     private fun chance(what: String, at: Long = life.at) = Rng("${life.sheet.seed}/$what/${at / STEP}").next()
 
-    fun night(at: Long = life.at): Boolean { val h = clock.hour(at); return h >= temper.bed || h < temper.rise }
+    /** L'heure de dormir ; mis au lit un peu plus tôt, il ne se relève pas. */
+    fun night(at: Long = life.at): Boolean { val h = clock.hour(at); return h >= temper.bed || h < temper.rise || (at - life.tucked in 0..3 * HOUR) }
+
+    /** Le soir, dès qu'il commence à bâiller. */
+    fun bedtime(at: Long): Boolean { val h = clock.hour(at); return h >= temper.bed - 1.5 || h < temper.rise }
 
     /** À quel point une visite est attendue dans l'heure qui vient, de 0 à 1. */
     fun expects(at: Long = life.at): Double {
@@ -101,6 +118,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
             val wait = -ln(1 - chance("choix/${a.name}")) / (s * s)
             if (wait < first) { first = wait; best = a }
         }
+        if (best == Activity.SLEEP) fallAsleep()
         val same = best == l.activity
         l.activity = best
         val minutes = when (best) {
@@ -111,12 +129,66 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
             else -> 10 + (chance("duree") * 25).toInt()
         }
         l.until = l.at + minutes * MINUTE
+        if (best == Activity.GARDEN) water(l.at)
         if (!same && best in TOLD && chance("carnet") < .3) {
             val arg = if (best == Activity.STUDY && l.interests.isNotEmpty()) "STUDY:" + l.interests[(chance("sujet") * min(3, l.interests.size)).toInt()].name else best.name
             // Pas deux fois la même chose de suite dans le carnet.
             if (l.journal.lastOrNull { it.event == Event.DID }?.arg != arg) l.remember(if (best == Activity.WAIT) Event.WAITED else Event.DID, arg)
         }
     }
+
+    /** Un rêve par nuit, décidé en s'endormant : celui qu'on voit est celui qu'il racontera. */
+    private fun fallAsleep() {
+        val n = Dreams.night(life.at, clock)
+        if (n == life.dreamNight) return
+        life.dreamNight = n; life.dream = Dreams.make(life, n); life.dreamTold = false
+    }
+
+    /**
+     * Tu le poses dans son lit. Le soir, il y passe la nuit ; fatigué en
+     * journée, il fait une sieste. Sinon il en ressort, et rend faux.
+     */
+    fun tuck(now: Long): Boolean {
+        val evening = bedtime(now)
+        if (!evening && life.fatigue < .55) return false
+        life.at = maxOf(life.at, now - now % STEP)
+        life.activity = if (evening) Activity.SLEEP else Activity.DOZE
+        life.until = now + if (evening) HOUR else 30 * MINUTE
+        life.longing *= .6
+        if (evening) {
+            // Le lien vient du rituel du soir, pas du nombre de fois.
+            if (now - life.tucked > 12 * HOUR) { life.trust(.025); life.moments++; life.remember(Event.TUCKED, "", now) }
+            life.tucked = now; fallAsleep()
+        }
+        return true
+    }
+
+    /** Au matin, le rêve à raconter, une seule fois. */
+    fun tell(now: Long): Boolean {
+        if (life.dreamTold || asleep() || clock.hour(now) !in temper.rise..15.0 || Dreams.night(now - 12 * HOUR, clock) - life.dreamNight !in 0..1) return false
+        life.dreamTold = true; life.remember(Event.DREAM, life.dream, now)
+        return true
+    }
+
+    // ---- Ses capacités ----
+
+    /** Il vient de montrer ce qu'il sait faire de nouveau. Rend le palier. */
+    fun showed(t: Talent, now: Long): Int {
+        val i = t.ordinal; life.path.shown[i] += 1.0
+        val rank = life.path.shown[i].toInt()
+        cheer(.4); life.trust(.02); life.remember(Event.TALENT, "${t.name}:$rank", now)
+        return rank
+    }
+
+    /** Resté seul quelques heures, il a pu dessiner. Au plus une fois par jour, et jamais la nuit. */
+    fun solo(now: Long, gone: Long): Boolean {
+        val able = life.path.shown[Talent.DRAW.ordinal] >= 2 || (life.path.shown[Talent.FRIENDS.ordinal] >= 3 && life.friends.isNotEmpty())
+        return able && gone > 3 * HOUR && now - life.soloAt > 20 * HOUR && !asleep()
+    }
+    fun drewAlone(id: Long, now: Long) { life.soloAt = now; life.hang(id); life.remember(Event.SOLO, "$id", now) }
+
+    /** Un ami dont il parle, ou qu'il imite. */
+    fun pal(random: Double): Friend? = life.friends.getOrNull((random * life.friends.size).toInt())
 
     /** Les envies du moment, d'après les règles floues de brain.fuzzy. */
     private fun urges(): Map<Activity, Double> {
@@ -126,12 +198,37 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
                 "night" to if (night()) 1.0 else .0, "hunger" to l.hunger, "fatigue" to l.fatigue, "boredom" to l.boredom, "hope" to expects(),
                 "playful" to temper.playful, "greedy" to temper.greedy, "dreamy" to temper.dreamy, "lively" to temper.lively,
                 "music" to like(Topic.MUSIC), "sport" to like(Topic.SPORT), "art" to like(Topic.ART), "dance" to like(Topic.DANCE),
+                "books" to maxOf(like(Topic.BOOKS), like(Topic.SCIENCE), like(Topic.SCHOOL)), "games" to like(Topic.GAMES), "nature" to maxOf(like(Topic.NATURE), like(Topic.ANIMALS)),
+                "longing" to l.longing, "trust" to l.trust, "pride" to l.pride,
                 "curious" to if (l.interests.isEmpty()) .0 else 1.0, "bent" to bent(Trick.DANCE),
             ),
         )
         // Une envie quasi nulle (l'arrondi du centre de gravité) ne doit jamais gagner.
-        return Activity.entries.associateWith { out.getValue(RULE_NAMES.getValue(it)).let { v -> if (v < .02) .0 else v } }
+        return Activity.entries.associateWith { a ->
+            val v = out.getValue(RULE_NAMES.getValue(a))
+            if (v < .02 || (a == Activity.READ && l.stage == Stage.BABY)) .0 else v * (STOREY[a]?.let(out::getValue) ?: 1.0)
+        }
     }
+
+    /** L'étage où il en est : le premier besoin qui réclame, ou l'envie de créer si tout va bien. */
+    val need get() = when {
+        life.hunger > .6 -> Need.HUNGER
+        life.fatigue > .65 -> Need.REST
+        life.trust < .2 -> Need.SAFETY
+        life.longing > .6 -> Need.BOND
+        life.pride < .42 -> Need.PRIDE
+        else -> Need.CREATE
+    }
+
+    /** Une goutte par jour suffit. Vrai si elle en avait besoin. */
+    fun water(now: Long): Boolean {
+        if (now / DAY == life.wateredAt / DAY) return false
+        val before = life.leaves
+        life.wateredAt = now; life.plant++
+        if (life.leaves > before) life.remember(Event.PLANT, "${life.leaves}", now)
+        return true
+    }
+    private fun cheer(more: Double) { life.pride += (1 - life.pride) * more }
 
     private fun like(t: Topic) = min(1.0, life.topics[t.ordinal] / 6)
     private fun bent(t: Trick) = min(1.0, life.tricks[t.ordinal] / 5)
@@ -191,6 +288,8 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     /** Renforce un comportement. Vrai quand il vient d'être appris. */
     fun praise(trick: Trick): Boolean {
         val before = life.knows(trick)
+        cheer(.2)
+        if (trick == Trick.SING || trick == Trick.DANCE) life.path.practise(Talent.SONG, 1.0, life.at)
         life.tricks[trick.ordinal] = min(12.0, life.tricks[trick.ordinal] + 1)
         if (before || !life.knows(trick)) return false
         life.moments += 3
@@ -221,6 +320,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         if (asleep()) { wake(now); return Feeling.SURPRISED }
         val l = life
         if (l.boredom > .25) { l.moments++; l.trust(.006) }
+        l.path.practise(Talent.BALL, .4, now)
         l.boredom *= .7
         l.fatigue = min(1.0, l.fatigue + .02)
         l.activity = Activity.BALL
@@ -238,10 +338,12 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     fun played(g: Game, score: Int, now: Long): Boolean {
         val l = life; val i = g.ordinal
         l.played[i] += 1.0; l.trust(.012)
+        l.path.practise(if (g == Game.ECHO) Talent.SONG else Talent.BALL, 1.0, now)
         if (l.boredom > .25) l.moments++
         l.boredom *= .5; l.longing *= .8
         l.fatigue = min(1.0, l.fatigue + .03)
         val record = score > l.best[i]
+        cheer(if (record) .3 else .1)
         if (record) { l.best[i] = score.toDouble(); if (score >= 3) l.remember(Event.RECORD, "${g.name}:$score", now) }
         return record
     }
@@ -267,7 +369,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
 
     fun accept(g: Gift, now: Long) {
         life.treasures[g.ordinal] += 1.0; life.gaveAt = now
-        life.trust(.03); life.moments++; life.longing *= .8
+        cheer(.15); life.trust(.03); life.moments++; life.longing *= .8
         life.remember(Event.GIFT, g.name, now)
     }
     /** Pas maintenant : il le garde, et le proposera plus tard. */
@@ -294,6 +396,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     fun drew(id: Long, now: Long) {
         life.trust(.03); life.moments++; life.boredom *= .4; life.longing *= .7
         life.topics[Topic.ART.ordinal] = min(20.0, life.topics[Topic.ART.ordinal] + .5)
+        life.path.practise(Talent.DRAW, 1.0, now); cheer(.2)
         life.hang(id); life.remember(Event.DRAWING, "$id", now)
     }
 
@@ -313,6 +416,9 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     fun idea(now: Long, random: Double): Idea? {
         if (asleep()) return null
         val l = life
+        // Une nouveauté passe avant tout. Le lit, lui, ne se réclame qu'une fois par soirée.
+        if (l.path.fresh() != null) return Idea.SHOW
+        if (bedtime(now) && now - l.tucked > 12 * HOUR && now - bedAsked > 6 * HOUR) { bedAsked = now; return Idea.BED }
         val w = mapOf(
             Idea.GIFT to if (found(now)) 6.0 else .0,
             Idea.BOWL to if (l.hunger > .5) 2 * l.hunger * (.6 + temper.greedy) else .0,
@@ -320,6 +426,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
             Idea.SALUTE to if (l.salute.isNotEmpty() && now - l.salutedAt > HOUR) 1.6 else .0,
             Idea.DEAR to if (l.dear < 0 && l.trust > .35) 5.0 else .0,
             Idea.DRAW to if (now - (l.box.lastOrNull { it.event == Event.DRAWING }?.at ?: 0) > 5 * HOUR && l.fatigue < .8) .5 + .9 * like(Topic.ART) + .5 * l.boredom else .0,
+            Idea.CHAT to if (l.path.shown[Talent.TALK.ordinal] > 0 || (l.path.shown[Talent.FRIENDS.ordinal] > 0 && l.friends.isNotEmpty())) 1.3 else .0,
             Idea.FIVE to .35 + .5 * l.trust,
             Idea.GLASS to .3 + .4 * temper.social + .3 * l.trust,
         )
@@ -336,6 +443,9 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
             if (before < 1 && fresh == null) { fresh = t; life.remember(Event.TOPIC, t.name, now) }
         }
         if (topics.isNotEmpty()) { life.moments++; life.boredom *= .8 }
+        // Bavarder compte, même de tout et de rien ; la musique le fait aussi chanter.
+        life.path.practise(Talent.TALK, if (topics.isEmpty()) .3 else .7, now)
+        if (Topic.MUSIC in topics || Topic.DANCE in topics) life.path.practise(Talent.SONG, .5, now)
         life.longing *= .85
         return fresh
     }
@@ -388,7 +498,12 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         const val DEARS = 8
         private val DEAR = mapOf(Topic.SPORT to 0, Topic.GAMES to 0, Topic.FOOD to 1, Topic.SPACE to 2, Topic.SEA to 3, Topic.STYLE to 4, Topic.MUSIC to 5, Topic.SCIENCE to 5, Topic.BOOKS to 6, Topic.NATURE to 7)
         private val RULE_NAMES = Activity.entries.associateWith { if (it == Activity.DANCE) "dance_act" else it.name.lowercase() }
-        private val FUN = setOf(Activity.BALL, Activity.DANCE, Activity.STUDY, Activity.DRAW, Activity.SING)
-        private val TOLD = setOf(Activity.WINDOW, Activity.SING, Activity.DANCE, Activity.BALL, Activity.STUDY, Activity.WAIT, Activity.DRAW, Activity.DOZE)
+        /** L'étage dont dépend chaque envie. Dormir, manger, attendre ne dépendent de rien. */
+        private val STOREY = mapOf(
+            Activity.WANDER to "explore", Activity.WINDOW to "explore", Activity.SING to "shine", Activity.DANCE to "shine", Activity.BALL to "shine",
+            Activity.STUDY to "create", Activity.DRAW to "create", Activity.READ to "create", Activity.BLOCKS to "create", Activity.GARDEN to "create",
+        )
+        private val FUN = setOf(Activity.BALL, Activity.DANCE, Activity.STUDY, Activity.DRAW, Activity.SING, Activity.READ, Activity.BLOCKS, Activity.GARDEN)
+        private val TOLD = setOf(Activity.WINDOW, Activity.SING, Activity.DANCE, Activity.BALL, Activity.STUDY, Activity.WAIT, Activity.DRAW, Activity.DOZE, Activity.READ, Activity.BLOCKS, Activity.GARDEN, Activity.CHERISH)
     }
 }

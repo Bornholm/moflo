@@ -4,7 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Ce que la créature fait, par tranches de quelques minutes. */
-enum class Activity { SLEEP, DOZE, WANDER, WINDOW, SING, DANCE, BALL, STUDY, STRETCH, WAIT, BEG, DRAW }
+enum class Activity { SLEEP, DOZE, WANDER, WINDOW, SING, DANCE, BALL, STUDY, STRETCH, WAIT, BEG, DRAW, READ, BLOCKS, GARDEN, CHERISH }
+
+/** Les étages de sa pyramide, du plus pressant au plus libre. */
+enum class Need { HUNGER, REST, SAFETY, BOND, PRIDE, CREATE }
 
 /** Un petit comportement, que l'on peut encourager d'une caresse : il devient un tour. */
 enum class Trick { SPIN, JUMP, WAVE, DANCE, ROLL, SING }
@@ -21,7 +24,7 @@ enum class Zone { HEAD, CHEEK, BELLY, BACK }
 enum class Stage { BABY, KID, GROWN }
 
 /** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
-enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR }
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR, TALENT, BLOOM, SOLO, TUCKED, DREAM, PLANT }
 
 /** Ce qui n'arrive qu'une première fois, et qu'on n'oublie pas. */
 enum class First { HAND, NAP, SALUTE }
@@ -67,6 +70,13 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     var longing = .5
     var boredom = .4
 
+    /** La fierté, de 0 à 1 : tes encouragements, vos réussites. Elle s'émousse doucement, sans jamais tomber à zéro. */
+    var pride = .5
+    /** Sa plante : une fois par jour, l'un de vous l'arrose. */
+    var plant = 0
+    var wateredAt = 0L
+    val leaves get() = PLANT.count { plant >= it }
+
     var activity = Activity.WINDOW
     var until = bornAt
 
@@ -109,12 +119,26 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     val friends = ArrayList<Friend>()
     var stageSeen = Stage.BABY
 
+    val path = Path()
+    /** Son dernier dessin fait tout seul. */
+    var soloAt = bornAt
+    /** La dernière fois que tu l'as mis au lit. */
+    var tucked = 0L
+    /** Le rêve de sa dernière nuit, la nuit en question, et s'il te l'a raconté. */
+    var dream = ""
+    var dreamNight = 0L
+    var dreamTold = true
+
     val days get() = (at - bornAt) / DAY.toDouble()
 
     /** De 0 à 1. Les jours seuls ne suffisent pas, les moments seuls non plus. */
     val age: Double get() = minOf(1.0, .5 * minOf(1.0, days / 14) + .5 * minOf(1.0, moments / 160.0), .15 + days / 6)
     val stage get() = when { age < .22 -> Stage.BABY; age < .62 -> Stage.KID; else -> Stage.GROWN }
     val growth get() = grown(age)
+
+    /** Les saisons de l'âge adulte, de 0 à 4 : une fois grand, il continue de changer. */
+    val bloom get() = if (stage != Stage.GROWN) 0 else Path.BLOOMS.count { (d, m) -> days >= d && moments >= m }
+    fun rank(t: Talent) = path.rank(t)
 
     fun knows(t: Trick) = tricks[t.ordinal] >= LEARNED
     val known get() = Trick.entries.filter(::knows)
@@ -132,7 +156,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     fun remember(event: Event, arg: String = "", time: Long = at) {
         journal.add(Memory(time, event, arg))
         if (event in KEPT) keep(Souvenir(time, event, arg, age, worn.toSet()))
-        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID || it.event == Event.WAITED || it.event == Event.GIFT }.coerceAtLeast(0))
+        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID || it.event == Event.WAITED || it.event == Event.GIFT || it.event == Event.DREAM || it.event == Event.TUCKED }.coerceAtLeast(0))
     }
 
     private fun keep(s: Souvenir) {
@@ -156,15 +180,23 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("salute", JSONArray(salute.map { it.name })); put("saluted", salutedAt); put("firsts", JSONArray(firsts.map { it.name }))
         put("worn", JSONArray(worn.map { it.name }))
         put("nick", nick); put("dear", dear); put("hung", JSONArray(hung))
-        put("box", JSONArray(box.map { JSONArray(listOf(it.at, it.event.name, it.arg, it.age, it.worn.joinToString(" ") { w -> w.name })) }))
+        put("box", JSONArray(box.map(::packed)))
+        put("practice", named(Talent.entries, path.practice)); put("today", named(Talent.entries, path.today)); put("day", path.day); put("shown", named(Talent.entries, path.shown))
+        put("calling", path.calling?.name ?: ""); put("bloom", path.bloom); put("feasts", JSONArray(path.feasts.map(::packed)))
+        put("pride", pride); put("plant", plant); put("watered", wateredAt); put("solo", soloAt); put("tucked", tucked); put("dream", dream); put("dreamNight", dreamNight); put("dreamTold", dreamTold)
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
     }.toString()
 
     companion object {
         const val LEARNED = 3.0
-        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR)
+        /** Arrosages avant chaque pousse, chaque feuille, puis la fleur. */
+        val PLANT = listOf(1, 4, 9, 18)
+        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR, Event.TALENT, Event.BLOOM)
         fun grown(age: Double) = Growth((age / .8).coerceAtMost(1.0))
+
+        private fun packed(s: Souvenir) = JSONArray(listOf(s.at, s.event.name, s.arg, s.age, s.worn.joinToString(" ") { w -> w.name }))
+        private fun souvenir(m: JSONArray) = of<Event>(m.getString(1))?.let { e -> Souvenir(m.getLong(0), e, m.getString(2), m.getDouble(3), m.getString(4).split(' ').mapNotNull { of<Accessory>(it) }.toSet()) }
 
         // Par nom, pas par rang : une valeur ajoutée plus tard ne décale rien.
         private fun named(keys: List<Enum<*>>, a: DoubleArray) = JSONObject().apply { keys.forEach { if (a[it.ordinal] != .0) put(it.name, a[it.ordinal]) } }
@@ -195,14 +227,25 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 nick = o.optString("nick"); dear = o.optInt("dear", -1)
                 o.optJSONArray("hung")?.let { a -> for (i in 0 until a.length()) hung += a.getLong(i) }
                 val kept = o.optJSONArray("box")
-                if (kept != null) for (i in 0 until kept.length()) kept.getJSONArray(i).let { m ->
-                    of<Event>(m.getString(1))?.let { e -> box += Souvenir(m.getLong(0), e, m.getString(2), m.getDouble(3), m.getString(4).split(' ').mapNotNull { of<Accessory>(it) }.toSet()) }
+                if (kept != null) { for (i in 0 until kept.length()) souvenir(kept.getJSONArray(i))?.let(box::add)
                 } else {
                     // Une vie d'avant la boîte : le carnet la remplit, l'âge d'alors est estimé.
                     if (journal.none { it.event == Event.BORN }) keep(Souvenir(bornAt, Event.BORN, "", .0, emptySet()))
                     for (m in journal) if (m.event in KEPT) keep(Souvenir(m.at, m.event, m.arg, age * ((m.at - bornAt).toDouble() / (at - bornAt).coerceAtLeast(1)).coerceIn(.0, 1.0), emptySet()))
                 }
                 o.optJSONArray("friends")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> Card.decode(m.getString(0))?.let { c -> friends.add(Friend(c, m.getLong(1), m.getLong(2), m.getInt(3))) } } }
+                if (o.has("practice")) {
+                    read(o.optJSONObject("practice"), Talent.entries, path.practice); read(o.optJSONObject("today"), Talent.entries, path.today); read(o.optJSONObject("shown"), Talent.entries, path.shown)
+                    path.day = o.optLong("day"); path.calling = of<Talent>(o.optString("calling")); path.bloom = o.optInt("bloom")
+                    o.optJSONArray("feasts")?.let { a -> for (i in 0 until a.length()) souvenir(a.getJSONArray(i))?.let(path.feasts::add) }
+                } else {
+                    // Une vie d'avant : ce qu'ils ont déjà fait ensemble compte, sans aller d'emblée jusqu'au bout.
+                    fun had(t: Talent, v: Double) { path.practice[t.ordinal] = v.coerceIn(.0, Path.STEPS[1] + 2) }
+                    had(Talent.DRAW, box.count { it.event == Event.DRAWING } * 1.0); had(Talent.SONG, (tricks[Trick.SING.ordinal] + tricks[Trick.DANCE.ordinal]) / 2 + played[Game.ECHO.ordinal])
+                    had(Talent.BALL, played[Game.PASS.ordinal] + played[Game.BOXES.ordinal]); had(Talent.TALK, topics.sum() / 2); had(Talent.FRIENDS, friends.sumOf { it.times } * 3.0)
+                }
+                pride = o.optDouble("pride", .5); plant = o.optInt("plant"); wateredAt = o.optLong("watered")
+                soloAt = o.optLong("solo", at); tucked = o.optLong("tucked"); dream = o.optString("dream"); dreamNight = o.optLong("dreamNight"); dreamTold = o.optBoolean("dreamTold", true)
             }
         }
     }

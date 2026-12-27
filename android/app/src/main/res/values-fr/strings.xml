@@ -157,4 +157,27 @@
     <string name="nick_about">Le surnom reste sur ton téléphone. Tes amis verront toujours %1$s.</string>
     <string name="nick_ok">C’est lui</string>
     <string name="salute_do">Le faire</string>
+    <string name="hint_bed">Porte-le jusqu’à son lit, à gauche.</string>
+    <string name="hint_lamp">Touche la lampe pour éteindre.</string>
+    <string name="hint_not_tired">Pas fatigué ! Il ira au lit le soir, ou après avoir bien joué.</string>
+    <string name="news">Nouveau ! Il sait %1$s.</string>
+    <string name="path_title">Son chemin</string>
+    <string name="path_next">Chaque étape demande du temps et des moments à deux. Il n’en perd jamais : prends le tien.</string>
+    <string name="path_all">Il a parcouru tout le chemin avec toi. Il lui reste toutes les journées à venir.</string>
+    <string name="path_talents">Ce qu’il sait faire</string>
+    <string name="path_how">Il progresse ainsi : %1$s.</string>
+    <string name="path_calling">Sa vocation</string>
+    <string name="step_born">Sorti de l’œuf</string>
+    <string name="step_kid">Premiers mots</string>
+    <string name="step_grown">Grand</string>
+    <string name="step_bloom1">Sa vocation</string>
+    <string name="step_bloom2">Les taches</string>
+    <string name="step_bloom3">Le collier</string>
+    <string name="step_bloom4">Les étoiles</string>
+    <string name="feast_title">%1$s a grandi !</string>
+    <string name="feast_season">%1$s a changé !</string>
+    <string name="feast_kid">Il a maintenant des mots à lui, et il commence à lire.</string>
+    <string name="feast_grown">Il fait de vraies phrases. Ce qui le passionne le plus lui a laissé une marque sur le front.</string>
+    <string name="feast_bloom">Regarde sa chambre : elle a changé aussi.</string>
+    <string name="feast_ok">Bravo à vous deux</string>
 </resources>

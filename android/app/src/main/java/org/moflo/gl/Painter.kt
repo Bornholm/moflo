@@ -12,6 +12,7 @@ import org.moflo.core.Face
 import org.moflo.core.Growth
 import org.moflo.core.Look
 import org.moflo.core.Sheet
+import org.moflo.core.Talent
 import org.moflo.core.Topic
 import kotlin.math.PI
 import kotlin.math.cos
@@ -66,7 +67,7 @@ fun tint(rgb: Int, t: Double) = blend(rgb, if (t < 0) 0x1A0D33 else 0xFFFFFF, ko
 private fun light(rgb: Int) = (Color.red(rgb) * .299 + Color.green(rgb) * .587 + Color.blue(rgb) * .114) / 255
 
 /** Les dessins posés sur la peau : visages, iris, ventre et flanc. */
-class Painter(private val sheet: Sheet, private val growth: Growth, private val emblem: Topic? = null) {
+class Painter(private val sheet: Sheet, private val growth: Growth, private val emblem: Topic? = null, private val bloom: Int = 0, private val calling: Talent? = null) {
     private val main = solid(sheet.colors.main)
     private val belly = solid(sheet.colors.belly)
     private val accent = solid(sheet.colors.accent)
@@ -163,8 +164,27 @@ class Painter(private val sheet: Sheet, private val growth: Growth, private val 
         val b = Brush(bmp)
         b.cell(0f, 0f, size.toFloat(), 1f)
         b.oval(.0, -.08, sheet.build.body[0] * sheet.m.girth * growth.body * .54, sheet.build.body[1] * growth.body * .82, belly)
+        if (bloom >= 1) calling?.let { b.calling(it, .0, .02, .17) }
+        val wide = sheet.build.body[0] * sheet.m.girth * growth.body * .54; val tall = sheet.build.body[1] * growth.body * .82
+        if (bloom >= 3) for (i in 0 until 12) { val a = i * PI / 6; b.oval(cos(a) * wide * .82, -.08 + sin(a) * tall * .84, .032, .032, if (i % 2 == 0) accent else main) }
+        if (bloom >= 2) {
+            // Des taches, à lui seul, puis des étoiles.
+            b.cell(size.toFloat(), 0f, size.toFloat(), .75f); val r = sheet.trait("taches")
+            for (i in 0 until 9) { val a = i * 2 * PI / 9 + r.next() * .4; val d = .42 + r.next() * .2; if (bloom >= 4 && i % 2 == 0) b.star(cos(a) * d, sin(a) * d, .1, belly) else (.04 + r.next() * .035).let { q -> b.oval(cos(a) * d, sin(a) * d, q, q, accent) } }
+        }
         if (growth.mark > 0) { b.cell(size.toFloat(), 0f, size.toFloat(), .75f); mark(b, .3 * sheet.m.mark * growth.mark) }
         return bmp
+    }
+
+    /** Sa vocation, sur le ventre. */
+    private fun Brush.calling(t: Talent, x: Double, y: Double, m: Double) {
+        when (t) {
+            Talent.DRAW -> { stroke(accent, m * .5) { moveTo(x - m * .5, y - m * .5); lineTo(x + m * .6, y + m * .6) }; poly(x - m * .5, y - m * .5, ink, -m * .45, -m * .45, -m * .12, m * .2, m * .2, -m * .12) }
+            Talent.SONG -> { oval(x - m * .45, y - m * .6, m * .4, m * .3, accent); oval(x + m * .5, y - m * .4, m * .4, m * .3, accent); stroke(accent, m * .2) { moveTo(x - m * .12, y - m * .6); lineTo(x - m * .12, y + m * .7); lineTo(x + m * .82, y + m * .9); lineTo(x + m * .82, y - m * .4) } }
+            Talent.BALL -> { oval(x, y, m * .85, m * .85, accent); stroke(belly, m * .16) { moveTo(x - m * .8, y); quad(x, y + m * .5, x + m * .8, y) }; stroke(belly, m * .16) { moveTo(x, y + m * .85); quad(x - m * .4, y, x, y - m * .85) } }
+            Talent.TALK -> { oval(x, y + m * .1, m, m * .72, accent); poly(x, y, accent, -m * .5, -m * .3, -m * .7, -m, .0, -m * .5); for (i in -1..1) oval(x + i * m * .42, y + m * .1, m * .13, m * .13, belly) }
+            Talent.FRIENDS -> { heart(x - m * .3, y + m * .1, m * .62, accent); heart(x + m * .55, y - m * .3, m * .42, accent) }
+        }
     }
 
     private fun mark(b: Brush, m: Double) {

@@ -6,6 +6,7 @@ enum class Say {
     HOW, NAME, COMFORT, JOY, LATER, GOODNIGHT, THANKS, YES, NO, SCOLDED, BYE, STAY, HELP, TOPIC_NEW, TOPIC_OLD, ASK, TRICK_NO, PRAISED, UNKNOWN, HUNGRY,
     CARRIED, HELD, DIZZY, SLIDE, GIFT, TAKEN, KEPT, BRING, GLASS, FIVE, CLAP, SALUTE, SALUTED, LEARNING, LEARNED,
     DRAW, DRAWN, FRAMED, DEAR, NICKED, RECALL,
+    SHOW, SOLO, OPINION, LINK, STORY, FRIEND, BED, TUCKED, DARK, DREAM, GREW,
 }
 
 /** Une question que la créature pose, et ce qu'elle attend. */
@@ -18,7 +19,7 @@ data class Line(val text: String, val offer: Offer = Offer.NONE)
 class Speech(private val lang: Lang) {
     private var last = ""
 
-    fun line(say: Say, life: Life, topic: Topic? = null, random: Double = Math.random()): Line {
+    fun line(say: Say, life: Life, topic: Topic? = null, random: Double = Math.random(), friend: String = ""): Line {
         if (life.stage == Stage.BABY) return Line(babble(life.sheet, say, random))
         val all = book.getValue(lang).getValue(say)
         val (kid, grown) = all.split("//").let { it[0] to it.getOrElse(1) { _ -> it[0] } }
@@ -27,7 +28,15 @@ class Speech(private val lang: Lang) {
         val free = pool.filter { it != last }.ifEmpty { pool }
         var text = free[(random * free.size).toInt().coerceIn(0, free.size - 1)]
         last = text
-        text = text.replace("{name}", life.called).replace("{dear}", dear(life.dear.coerceAtLeast(0))).replace("{topic}", topic?.let { name(it) } ?: "").let { t -> val i = t.indexOfFirst { it.isLetter() }; if (i < 0) t else t.replaceRange(i, i + 1, t[i].uppercase()) }
+        if (say == Say.DREAM) dreamt(life.dream).let { (a, b) -> text = text.replace("{a}", a).replace("{b}", b) }
+        if (say == Say.LINK || say == Say.STORY) {
+            // Deux choses de sa vie, prises parmi ce qu'il connaît.
+            val known = life.interests.filter { it != topic }.map(::name) + life.found.map(::name) + listOf(t("une chaussette", "a sock", "un calcetín"), t("la lune", "the moon", "la luna"))
+            text = text.replace("{b}", known[(random * 7919 % 1 * known.size).toInt()])
+        }
+        text = text.replace("{friend}", friend.ifEmpty { t("un copain", "a friend", "un amigo") }).replace("{name}", life.called).replace("{dear}", dear(life.dear.coerceAtLeast(0))).replace("{topic}", topic?.let { name(it) } ?: "").let { t -> val i = t.indexOfFirst { it.isLetter() }; if (i < 0) t else t.replaceRange(i, i + 1, t[i].uppercase()) }
+        // Un nom glissé en tête de phrase prend sa majuscule.
+        if (say in MIXED) text = Regex("([.!?…] [¡¿]?|[¡¿])(\\p{Ll})").replace(text) { it.groupValues[1] + it.groupValues[2].uppercase() }
         // Le petit nom qu'il t'a donné revient de temps en temps, pas à chaque phrase.
         if (life.dear >= 0 && say in CALLS && random * 53 % 1 < .35) text = t("${dear(life.dear)} ! $text", "${dear(life.dear)}! $text", "¡${dear(life.dear)}! $text")
         else if (life.stage == Stage.GROWN && say !in GRAVE && random * 97 % 1 < .3) text = habit(text, life.sheet.temper)
@@ -43,7 +52,7 @@ class Speech(private val lang: Lang) {
 
     private fun babble(s: Sheet, say: Say, random: Double): String {
         val a = s.name.take(2).lowercase(); val b = s.name.drop(2).take(2).lowercase()
-        val end = when (say) { Say.HOW, Say.ASK, Say.UNKNOWN, Say.WHIM, Say.HUNGRY, Say.NAME, Say.BRING, Say.SALUTE -> " ?"; Say.SLEEPING, Say.COMFORT, Say.GOODNIGHT, Say.STAY, Say.HELD, Say.DIZZY -> "…"; else -> " !" }
+        val end = when (say) { Say.HOW, Say.ASK, Say.UNKNOWN, Say.WHIM, Say.HUNGRY, Say.NAME, Say.BRING, Say.SALUTE -> " ?"; Say.SLEEPING, Say.COMFORT, Say.GOODNIGHT, Say.STAY, Say.HELD, Say.DIZZY, Say.BED, Say.TUCKED, Say.DARK, Say.DREAM -> "…"; else -> " !" }
         val r = Rng((random * 1e6).toInt())
         val w = List(1 + r.int(2)) { List(1 + r.int(3)) { if (r.next() < .6) a else b }.joinToString("") }.joinToString(" ")
         val t = if (lang == Lang.FR) w + end else w + end.trim()
@@ -55,6 +64,27 @@ class Speech(private val lang: Lang) {
     fun name(f: Food) = foods.getValue(lang)[f.ordinal]
     fun name(g: Gift) = gifts.getValue(lang)[g.ordinal]
     fun name(z: Zone) = zones.getValue(lang)[z.ordinal]
+    /** Les deux images d'un rêve, en mots. */
+    fun dreamt(dream: String): Pair<String, String> {
+        fun word(p: String): String { val arg = p.substringAfter(':'); return when (p.substringBefore(':')) {
+            "FOOD" -> name(Food.valueOf(arg)).let { if (lang == Lang.EN) "a giant $it" else it }
+            "GIFT" -> name(Gift.valueOf(arg)); "TOPIC" -> name(Topic.valueOf(arg)); "FRIEND" -> arg
+            "PENCIL" -> t("un crayon géant", "a giant pencil", "un lápiz gigante"); "BALL" -> t("un ballon", "a ball", "una pelota"); "SONG" -> t("une chanson", "a song", "una canción")
+            else -> t("toi", "you", "tú")
+        } }
+        val p = dream.split('+')
+        return word(p[0]) to word(p.getOrElse(1) { "" })
+    }
+
+    /** Où il en est, en une phrase : jamais une jauge. */
+    fun need(n: Need) = needs.getValue(lang)[n.ordinal]
+    fun name(k: Talent) = talents.getValue(lang)[k.ordinal]
+    /** Ce que chaque palier lui permet, de 1 à 3. */
+    fun able(k: Talent, rank: Int) = ables.getValue(lang)[k.ordinal * Path.RANKS + rank - 1]
+    /** Comment l'aider à avancer. */
+    fun how(k: Talent) = hows.getValue(lang)[k.ordinal]
+    fun season(i: Int) = seasons.getValue(lang)[i - 1]
+
     /** Le petit nom qu'il te donne. */
     fun dear(i: Int) = dears.getValue(lang)[i.coerceIn(0, Brain.DEARS - 1)]
     fun temper(t: String) = tempers.getValue(lang)[Catalog.tempers.indexOf(t)]
@@ -87,6 +117,15 @@ class Speech(private val lang: Lang) {
             Event.DRAWING -> pick(t("A fait un dessin avec toi.", "Made a drawing with you.", "Hizo un dibujo contigo."))
             Event.NICK -> t("Répond maintenant au nom de ${m.arg}.", "Now answers to ${m.arg}.", "Ahora responde al nombre de ${m.arg}.")
             Event.DEAR -> dear(m.arg.toIntOrNull() ?: 0).let { t("T’a trouvé un petit nom : $it.", "Found a nickname for you: $it.", "Te encontró un apodo: $it.") }
+            Event.TALENT -> able(Talent.valueOf(m.arg.substringBefore(':')), m.arg.substringAfter(':').toInt()).let { t("Sait maintenant $it.", "Can now $it.", "Ahora sabe $it.") }
+            Event.BLOOM -> season(m.arg.toInt())
+            Event.PLANT -> when (m.arg) {
+                "1" -> t("A planté une graine.", "Planted a seed.", "Plantó una semilla."); "2" -> t("Sa plante a ses premières feuilles.", "The plant has its first leaves.", "A la planta le salieron las primeras hojas.")
+                "3" -> t("Sa plante a un bouton. Il ne la quitte plus.", "The plant has a bud. Big news.", "La planta tiene un capullo. Gran noticia."); else -> t("Sa plante a fleuri !", "The plant is in bloom!", "¡La planta floreció!")
+            }
+            Event.SOLO -> t("A fait un dessin en solo.", "Made a drawing all alone.", "Hizo un dibujo por su cuenta.")
+            Event.TUCKED -> t("S’est fait border par toi.", "Got tucked in by you.", "Se durmió bien arropado, gracias a ti.")
+            Event.DREAM -> dreamt(m.arg).let { (a, b) -> t("A rêvé. Il y avait $a, et $b.", "Had a dream with $a and $b in it.", "Tuvo un sueño. Estaban $a y $b.") }
             Event.STAGE -> if (m.arg == Stage.KID.name) t("A dit ses premiers mots.", "Said the first words.", "Dijo sus primeras palabras.") else t("A bien grandi.", "Is all grown up.", "Ya creció.")
         }
     }
@@ -95,7 +134,8 @@ class Speech(private val lang: Lang) {
 
     private companion object {
         /** Jamais de tic de langage ici : on ne plaisante pas avec la tristesse de quelqu'un. */
-        val GRAVE = setOf(Say.COMFORT, Say.SCOLDED, Say.SLEEPING, Say.HELP, Say.NAME, Say.GOODNIGHT, Say.HELD)
+        val GRAVE = setOf(Say.COMFORT, Say.SCOLDED, Say.SLEEPING, Say.HELP, Say.NAME, Say.GOODNIGHT, Say.HELD, Say.TUCKED, Say.DARK)
+        val MIXED = setOf(Say.DREAM, Say.LINK, Say.STORY, Say.OPINION, Say.FRIEND)
         val CALLS = setOf(Say.HELLO, Say.MISSED, Say.WAITED, Say.MORNING, Say.EVENING, Say.BYE, Say.CLAP, Say.SALUTED, Say.TAKEN, Say.JOY)
         fun row(s: String) = s.split('|')
         val topics = mapOf(
@@ -124,17 +164,38 @@ class Speech(private val lang: Lang) {
             Lang.EN to row("Captain|Biscuit|Comet|Bubble|Nugget|Sparky|Cloud|Peanut"),
             Lang.ES to row("Capi|Galletita|Cometa|Burbuja|Pepita|Chispa|Nube|Avellana"),
         )
+        val needs = mapOf(
+            Lang.FR to row("Son ventre passe avant tout : il pensera au reste après un goûter.|Il a surtout besoin de repos.|Il apprend encore à te faire confiance. Ta main l’aide.|Il a envie de compagnie, plus que de jouer.|Il se demande si ce qu’il fait te plaît. Un encouragement ferait beaucoup.|Il va bien : le ventre plein, reposé, aimé. C’est là qu’il crée et qu’il apprend le mieux."),
+            Lang.EN to row("Its belly comes first: everything else can wait until after a snack.|What it needs most is rest.|It’s still learning to trust you. Your hand helps.|It wants company more than games.|It wonders if you like what it does. A little praise would go a long way.|All is well: fed, rested, loved. That’s when it creates and learns best."),
+            Lang.ES to row("Primero la pancita: lo demás puede esperar hasta después de una merienda.|Lo que más necesita es descansar.|Todavía está aprendiendo a confiar en ti. Tu mano ayuda.|Tiene ganas de compañía, más que de jugar.|Se pregunta si te gusta lo que hace. Animarlo un poco ayudaría mucho.|Está bien: con la pancita llena, descansado y querido. Así es como mejor crea y aprende."),
+        )
+        val talents = mapOf(Lang.FR to row("Le dessin|Le chant|La balle|La parole|Les copains"), Lang.EN to row("Drawing|Singing|Ball|Talking|Friends"), Lang.ES to row("El dibujo|El canto|La pelota|La palabra|Los amigos"))
+        val ables = mapOf(
+            Lang.FR to row("ajouter ses propres détails à vos dessins|dessiner tout seul quand tu n’es pas là|peindre de grands tableaux|un deuxième refrain|un troisième refrain|chanter à deux voix|jongler de la tête|tenir la balle en équilibre|tourner sous la balle avant de la rattraper|donner son avis sur tes sujets|relier deux idées qui n’ont rien à voir|inventer des histoires|parler de ses copains|imiter ses copains|dessiner ses copains"),
+            Lang.EN to row("add details of its own to your drawings|draw alone while you’re away|paint big pictures|sing a second tune|sing a third tune|sing in two voices|juggle with its head|balance the ball|spin under the ball and catch it|give an opinion on your topics|connect two ideas that have nothing in common|make up stories|talk about its friends|do impressions of its friends|draw its friends"),
+            Lang.ES to row("agregar sus propios detalles a sus dibujos|dibujar solo cuando no estás|pintar grandes cuadros|un segundo estribillo|un tercer estribillo|cantar a dos voces|dominar la pelota con la cabeza|mantener la pelota en equilibrio|girar bajo la pelota y atraparla|opinar sobre tus temas|unir dos ideas que no tienen nada que ver|inventar historias|hablar de sus amigos|imitar a sus amigos|dibujar a sus amigos"),
+        )
+        val hows = mapOf(
+            Lang.FR to row("en dessinant avec lui|en l’encourageant quand il chante ou danse|en jouant à la balle et aux cartons|en lui parlant de ce que tu aimes|en rencontrant d’autres Moflos"),
+            Lang.EN to row("by drawing together|by cheering when it sings or dances|by playing ball and boxes|by telling it what you like|by meeting other Moflos"),
+            Lang.ES to row("dibujando con él|animándolo cuando canta o baila|jugando a la pelota y a las cajas|contándole lo que te gusta|conociendo a otros Moflos"),
+        )
+        val seasons = mapOf(
+            Lang.FR to row("A trouvé sa vocation : elle se voit sur son ventre.|Des taches lui ont poussé sur les flancs.|Un collier de couleur lui entoure le ventre.|Des étoiles sont apparues sur son pelage."),
+            Lang.EN to row("Found its calling: it shows on its belly.|Grew spots on its sides.|A ring of colour now circles its belly.|Stars appeared on its coat."),
+            Lang.ES to row("Encontró su vocación: se le ve en la pancita.|Le salieron manchas en los costados.|Un collar de color le rodea la pancita.|Le aparecieron estrellas en el pelaje."),
+        )
         val zones = mapOf(Lang.FR to row("sur la tête|sur la joue|sur le ventre|dans le dos"), Lang.EN to row("on the head|on the cheek|on the belly|on the back"), Lang.ES to row("en la cabeza|en la mejilla|en la pancita|en la espalda"))
         val tempers = mapOf(Lang.FR to row("taquin|rêveur|gourmand|timide|curieux|grognon"), Lang.EN to row("a bit of a tease|a dreamer|always hungry|shy|curious|grumpy"), Lang.ES to row("de broma fácil|de cabeza en las nubes|de buen diente|de carácter tímido|de naturaleza curiosa|de mal genio"))
         val doing = mapOf(
-            Lang.FR to row("Dort|Fait une sieste|Se promène|Regarde par la fenêtre|Chante|Danse|Joue à la balle|Étudie un truc|S’étire|Guette ton arrivée|A un petit creux|Dessine"),
-            Lang.EN to row("Sleeping|Taking a nap|Wandering around|Looking out the window|Singing|Dancing|Playing ball|Studying a thing|Stretching|Watching for you|Feeling peckish|Drawing"),
-            Lang.ES to row("Duerme|Toma una siesta|Pasea|Mira por la ventana|Canta|Baila|Juega con la pelota|Estudia algo|Se estira|Está esperándote|Tiene hambre|Dibuja"),
+            Lang.FR to row("Dort|Fait une sieste|Se promène|Regarde par la fenêtre|Chante|Danse|Joue à la balle|Étudie un truc|S’étire|Guette ton arrivée|A un petit creux|Dessine|Lit|Empile des cubes|Arrose sa plante|Range ses trésors"),
+            Lang.EN to row("Sleeping|Taking a nap|Wandering around|Looking out the window|Singing|Dancing|Playing ball|Studying a thing|Stretching|Watching for you|Feeling peckish|Drawing|Reading|Stacking blocks|Watering its plant|Sorting its treasures"),
+            Lang.ES to row("Duerme|Toma una siesta|Pasea|Mira por la ventana|Canta|Baila|Juega con la pelota|Estudia algo|Se estira|Está esperándote|Tiene hambre|Dibuja|Lee|Apila cubos|Riega su planta|Ordena sus tesoros"),
         )
         val did = mapOf(
-            Lang.FR to "A bien dormi.;A fait une sieste.|S’est réveillé, puis rendormi.;A fait le tour de la chambre.;A regardé un pigeon. Longtemps.|A compté les nuages.|A vu passer un chat.;A chanté pour personne.|A inventé un refrain.;A dansé tout seul.|A répété une danse secrète.;A perdu contre la balle.|A battu la balle. De peu.;A étudié un objet mystérieux.;S’est étiré.;T’attendait déjà.;A cherché des miettes.;A dessiné un rond. Très bien, le rond.|A dessiné sur le tapis.".split(';'),
-            Lang.EN to "Slept well.;Took a nap.|Woke up, then went back to sleep.;Did a lap of the room.;Watched a pigeon. For a long time.|Counted the clouds.|Saw a cat go by.;Sang to nobody.|Made up a chorus.;Danced alone.|Rehearsed a secret dance.;Lost against the ball.|Beat the ball. Barely.;Studied a mysterious object.;Stretched.;Was already waiting for you.;Looked for crumbs.;Drew a circle. A very good circle.|Drew on the rug.".split(';'),
-            Lang.ES to "Durmió bien.;Tomó una siesta.|Despertó y se volvió a dormir.;Dio una vuelta por el cuarto.;Miró una paloma. Mucho rato.|Contó las nubes.|Vio pasar un gato.;Cantó para nadie.|Inventó un estribillo.;Bailó sin compañía.|Ensayó un baile secreto.;Perdió contra la pelota.|Le ganó a la pelota. Por poco.;Estudió un objeto misterioso.;Se estiró.;Ya te esperaba.;Buscó migajas.;Dibujó un círculo. Muy buen círculo.|Dibujó en la alfombra.".split(';'),
+            Lang.FR to "A bien dormi.;A fait une sieste.|S’est réveillé, puis rendormi.;A fait le tour de la chambre.;A regardé un pigeon. Longtemps.|A compté les nuages.|A vu passer un chat.;A chanté pour personne.|A inventé un refrain.;A dansé tout seul.|A répété une danse secrète.;A perdu contre la balle.|A battu la balle. De peu.;A étudié un objet mystérieux.;S’est étiré.;T’attendait déjà.;A cherché des miettes.;A dessiné un rond. Très bien, le rond.|A dessiné sur le tapis.;A lu un livre à l’envers.|A lu trois pages. S’est endormi dessus.|A lu la fin en premier.;A construit une tour. Elle est tombée.|A empilé cinq cubes. Record battu.;A arrosé sa plante. Lui a parlé, aussi.;A rangé ses trésors par ordre de préférence.|A regardé vos souvenirs.".split(';'),
+            Lang.EN to "Slept well.;Took a nap.|Woke up, then went back to sleep.;Did a lap of the room.;Watched a pigeon. For a long time.|Counted the clouds.|Saw a cat go by.;Sang to nobody.|Made up a chorus.;Danced alone.|Rehearsed a secret dance.;Lost against the ball.|Beat the ball. Barely.;Studied a mysterious object.;Stretched.;Was already waiting for you.;Looked for crumbs.;Drew a circle. A very good circle.|Drew on the rug.;Read a book upside down.|Read three pages. Fell asleep on them.|Read the ending first.;Built a tower. It fell.|Stacked five blocks. A new record.;Watered its plant. Talked to it, too.;Sorted its treasures by preference.|Looked at your memories.".split(';'),
+            Lang.ES to "Durmió bien.;Tomó una siesta.|Despertó y se volvió a dormir.;Dio una vuelta por el cuarto.;Miró una paloma. Mucho rato.|Contó las nubes.|Vio pasar un gato.;Cantó para nadie.|Inventó un estribillo.;Bailó sin compañía.|Ensayó un baile secreto.;Perdió contra la pelota.|Le ganó a la pelota. Por poco.;Estudió un objeto misterioso.;Se estiró.;Ya te esperaba.;Buscó migajas.;Dibujó un círculo. Muy buen círculo.|Dibujó en la alfombra.;Leyó un libro al revés.|Leyó tres páginas. Se durmió encima.|Leyó primero el final.;Construyó una torre. Se cayó.|Apiló cinco cubos. Récord.;Regó su planta. También le habló.;Ordenó sus tesoros por preferencia.|Miró sus recuerdos juntos.".split(';'),
         )
 
         // « enfant // adulte », variantes séparées par « | ».
@@ -198,6 +259,17 @@ class Speech(private val lang: Lang) {
                 DEAR = Toi, c’est {dear} ! // Je t’ai trouvé un petit nom : {dear}. Ça te va bien.|J’ai réfléchi. Pour moi, tu es {dear}.
                 NICKED = {name} ? Moi ! // {name} ? Ça me plaît.|{name}. Je m’entraîne à me retourner.
                 RECALL = Tu te souviens ? // Je repensais à un truc. Tu te souviens ?|J’ai rouvert notre boîte à souvenirs. Regarde.
+                SHOW = Regarde !|J’y arrive ! // Attends, regarde ce que je sais faire !|J’ai répété. On y va ?
+                SOLO = J’ai dessiné !|Pour toi ! // J’ai dessiné ça sans toi. Regarde au mur.|J’avais du temps et un crayon. C’est au mur.
+                OPINION = {topic} ? J’aime !|{topic}, c’est grand. // J’ai réfléchi à un sujet : {topic}. Je suis pour.|{topic}, ça mérite plus de respect.|J’ai un avis sur un sujet : {topic}. Il est long.
+                LINK = {topic} et {b} : pareil ! // {topic} et {b}, au fond, c’est la même chose.|Et si on mélangeait {topic} et {b} ?
+                STORY = Une fois… {b}. Fin. // Il était une fois {b}. Personne ne savait pourquoi. Fin.|J’ai une histoire. Au début, il y a {b}. À la fin aussi, mais en plus grand.
+                FRIEND = {friend} !|On revoit {friend} ? // Je pensais à {friend}. On se revoit quand ?|{friend} fait ça mieux que moi. Enfin, presque.
+                BED = Dodo ?|Sommeil… // Je crois que mes yeux ferment tout seuls. Tu me portes au lit ?|J’ai mon oreiller. Il manque juste le lit, et toi.
+                TUCKED = Doudou…|Lumière ? // On est bien, là. Tu éteins la lumière ?|Borde aussi mes pattes. Et la lumière, s’il te plaît.
+                DARK = Nuit… // Bonne nuit. À demain.|Bonne nuit. Je te garde une place dans mon rêve.
+                DREAM = Rêvé ! {a} ! Et {b} ! // J’ai fait un rêve. Il y avait {a}. Et {b}. Et ça discutait.|Cette nuit, {a} est venu me voir avec {b}. J’ai trouvé ça normal.
+                GREW = J’ai grandi !|Je suis grand ! // Tu as vu ? J’ai changé.|Je me sens différent. En mieux.
                 """,
             ),
             Lang.EN to table(
@@ -258,6 +330,17 @@ class Speech(private val lang: Lang) {
                 DEAR = You’re {dear}! // I found a nickname for you: {dear}. It suits you.|I thought about it. To me, you’re {dear}.
                 NICKED = {name}? Me! // {name}? I like it.|{name}. I’m practicing turning around.
                 RECALL = Remember? // I was thinking about something. Remember?|I opened our memory box. Look.
+                SHOW = Look!|I can do it! // Wait, look what I can do!|I’ve been practising. Ready?
+                SOLO = I drew!|For you! // I drew this without you. Look at the wall.|I had time and a pencil. It’s on the wall.
+                OPINION = {topic}? Yes!|{topic}, so big. // I’ve been thinking about {topic}. I’m in favour.|I feel like {topic} deserves more respect.|I have an opinion about {topic}. It’s a long one.
+                LINK = {topic} and {b}: same! // {topic} and {b}: deep down, same thing.|What if we mixed {topic} with {b}?
+                STORY = Once… {b}. The end. // Once upon a time there was {b}. Nobody knew why. The end.|I have a story. It starts with {b}. It ends with {b} too, but bigger.
+                FRIEND = {friend}!|See {friend} again? // I was thinking about {friend}. When do we meet again?|{friend} does it better than me. Well, almost.
+                BED = Bed?|Sleepy… // My eyes are closing by themselves. Will you carry me to bed?|I have my pillow. Only the bed is missing, and you.
+                TUCKED = Cosy…|Light? // This is nice. Will you turn off the light?|Tuck in my paws too. And the light, please.
+                DARK = Night… // Good night. See you tomorrow.|Good night. I’ll save you a spot in my dream.
+                DREAM = Dream! {a}! And {b}! // I had a dream. There was {a}. And {b}. They were chatting.|Last night I dreamt of {a} and {b}. It felt normal.
+                GREW = I grew!|I’m big! // Did you see? I’ve changed.|I feel different. In a good way.
                 """,
             ),
             Lang.ES to table(
@@ -318,6 +401,17 @@ class Speech(private val lang: Lang) {
                 DEAR = ¡Tú eres {dear}! // Te encontré un apodo: {dear}. Te queda bien.|Lo pensé. Para mí, eres {dear}.
                 NICKED = ¿{name}? ¡Yo! // ¿{name}? Me gusta.|{name}. Estoy practicando para voltear.
                 RECALL = ¿Te acuerdas? // Pensaba en algo. ¿Te acuerdas?|Abrí nuestra caja de recuerdos. Mira.
+                SHOW = ¡Mira!|¡Ya me sale! // ¡Espera, mira lo que sé hacer!|Estuve practicando. ¿Empiezo?
+                SOLO = ¡Dibujé!|¡Para ti! // Dibujé esto sin ti. Mira la pared.|Tenía tiempo y un lápiz. Está en la pared.
+                OPINION = ¿{topic}? ¡Sí!|{topic}, qué grande. // Estuve pensando en un tema: {topic}. Estoy a favor.|{topic}: eso merece más respeto.|Tengo una opinión sobre un tema: {topic}. Es larga.
+                LINK = {topic} y {b}: ¡igual! // {topic} y {b}, en el fondo, son lo mismo.|¿Y si mezclamos {topic} y {b}?
+                STORY = Una vez… {b}. Fin. // Había una vez {b}. Nadie sabía por qué. Fin.|Tengo una historia. Al principio está {b}. Al final también, pero más grande.
+                FRIEND = ¡{friend}!|¿Vemos a {friend}? // Pensaba en {friend}. ¿Cuándo nos vemos otra vez?|{friend} lo hace mejor que yo. Bueno, casi.
+                BED = ¿Dormir?|Sueño… // Se me cierran los ojos solitos. ¿Me llevas a la cama?|Tengo mi almohada. Solo falta la cama, y tú.
+                TUCKED = Rico…|¿La luz? // Qué bien se está aquí. ¿Apagas la luz?|Arropa también mis patitas. Y la luz, por favor.
+                DARK = Noche… // Buenas noches. Hasta mañana.|Buenas noches. Te guardo un lugar en mi sueño.
+                DREAM = ¡Soñé! ¡{a}! ¡Y {b}! // Tuve un sueño. Estaban {a} y {b}. Y conversaban.|Anoche soñé con dos cosas: {a} y {b}. Me pareció normal.
+                GREW = ¡Crecí!|¡Ya soy grande! // ¿Viste? Cambié.|Me siento diferente. Para bien.
                 """,
             ),
         )

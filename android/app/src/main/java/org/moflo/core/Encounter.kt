@@ -140,6 +140,7 @@ fun Brain.met(other: Card, encounter: Encounter, now: Long): Boolean {
     encounter.lessonFor(me)?.let { t -> life.tricks[t.ordinal] = maxOf(life.tricks[t.ordinal], Life.LEARNED - .5); praise(t) }
     encounter.topicFor(me)?.let { hear(listOf(it), now) }
     life.moments += 6
+    life.path.practise(Talent.FRIENDS, 3.0, now)
     life.boredom = .05
     life.longing *= .7
     life.remember(Event.MET, other.sheet.name, now)

@@ -157,4 +157,27 @@
     <string name="nick_about">The nickname stays on your phone. Your friends will still see %1$s.</string>
     <string name="nick_ok">That’s it</string>
     <string name="salute_do">Do it</string>
+    <string name="hint_bed">Carry it to its bed, on the left.</string>
+    <string name="hint_lamp">Tap the lamp to turn it off.</string>
+    <string name="hint_not_tired">Not tired! Bed is for the evening, or after lots of play.</string>
+    <string name="news">New! It can %1$s.</string>
+    <string name="path_title">Its path</string>
+    <string name="path_next">Each step takes time and moments together. Nothing is ever lost, so take yours.</string>
+    <string name="path_all">It has walked the whole path with you. All the days ahead are still yours.</string>
+    <string name="path_talents">What it can do</string>
+    <string name="path_how">How it gets better: %1$s.</string>
+    <string name="path_calling">Its calling</string>
+    <string name="step_born">Hatched</string>
+    <string name="step_kid">First words</string>
+    <string name="step_grown">Grown up</string>
+    <string name="step_bloom1">Its calling</string>
+    <string name="step_bloom2">The spots</string>
+    <string name="step_bloom3">The ring</string>
+    <string name="step_bloom4">The stars</string>
+    <string name="feast_title">%1$s grew up a little!</string>
+    <string name="feast_season">%1$s has changed!</string>
+    <string name="feast_kid">It has words of its own now, and it’s starting to read.</string>
+    <string name="feast_grown">It speaks in full sentences. What it loves most left a mark on its forehead.</string>
+    <string name="feast_bloom">Look at its room: that has changed too.</string>
+    <string name="feast_ok">Well done, both of you</string>
 </resources>

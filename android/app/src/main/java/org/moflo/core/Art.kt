@@ -55,11 +55,11 @@ class Drawing(val traces: List<Trace>) {
  * visage, une tige devient une fleur, des points se relient. Petit, il tremble
  * beaucoup ; grand, presque plus.
  */
-class Artist(private val sheet: Sheet, age: Double, private val topics: List<Topic>) {
+class Artist(private val sheet: Sheet, age: Double, private val topics: List<Topic>, private val rank: Int = 0) {
     enum class Kind { FACE, JOIN, WALKER, FLOWER, MOTIF }
     class Reply(val kind: Kind, val traces: List<Trace>)
 
-    private val shake = .11 - .09 * age.coerceIn(.0, 1.0)
+    private val shake = (.11 - .09 * age.coerceIn(.0, 1.0)) * (1 - .25 * rank)
     /** Son crayon à lui. Une couleur trop pâle ne se verrait pas sur le papier. */
     val color = listOf(sheet.colors.main, sheet.colors.accent).map { it and 0xFFFFFF }.firstOrNull { light(it) < .72 } ?: 0x222A5C
     private var last: Kind? = null
@@ -81,7 +81,28 @@ class Artist(private val sheet: Sheet, age: Double, private val topics: List<Top
             else -> Reply(Kind.MOTIF, motif(all, r))
         }
         last = reply.kind
+        // Avec l'habitude, il ajoute un détail de son cru.
+        if (rank >= 1 && reply.kind != Kind.MOTIF && r.next() < .3 + .2 * rank) return Reply(reply.kind, reply.traces + motif(all + reply.traces, r))
         return reply
+    }
+
+    /** Un dessin fait sans toi : une promenade, puis de vrais tableaux. [friend] y a sa place. */
+    fun alone(night: Long, friend: Sheet? = null): Drawing {
+        val r = Rng("${sheet.seed}/seul/$night"); val out = ArrayList<Trace>()
+        val low = 560 + r.int(60); val bend = 20 + r.int(50)
+        val ground = pen((0..30).flatMap { listOf(30 + it * 31.0, low + sin(it / 30.0 * PI * 2 + r.int(2) * PI) * bend) }, 13, LEAF)
+        out += ground
+        val slot = if (friend == null) 14 else 9
+        fun at(i: Int) = Trace(LEAF, 13, intArrayOf(ground.x(i), ground.y(i), ground.x(i), ground.y(i)))
+        out += walker(at(slot), r)
+        if (friend != null) out += Artist(friend, 1.0, emptyList()).walker(at(20), r)
+        for (i in if (rank >= 3) listOf(3, 26, 29) else listOf(4)) { val x = ground.x(i).toDouble(); val y = ground.y(i).toDouble(); val stem = pen((0..8).flatMap { k -> listOf(x + sin(k * .5) * 6, y - k * (12 + r.int(5))) }, 10, LEAF); out += stem; out += flower(stem, r) }
+        if (rank >= 3) {
+            out += ring(150.0, 130.0, 52.0, 52.0, r, c = SUN, width = 16); for (k in 0 until 8) { val a = k * PI / 4; out += pen(listOf(150 + cos(a) * 74, 130 + sin(a) * 74, 150 + cos(a) * 104, 130 + sin(a) * 104), 12, SUN) }
+            out += pen((0..20).flatMap { listOf(560 + it * 21.0, 330 - 110 * sin(it / 20.0 * PI)) }, 11, 0x9AA5E8)
+        }
+        out += motif(out, r); if (friend != null) out += pen((0..24).flatMap { k -> val a = k * 2 * PI / 24; val s = sin(a); val x = (ground.x(slot) + ground.x(20)) / 2.0; listOf(x + 46 * s * s * s, 330 - 3 * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))) }, 12, HEART)
+        return Drawing(out + sign())
     }
 
     /** Sa patte, en bas à droite : c'est signé. */

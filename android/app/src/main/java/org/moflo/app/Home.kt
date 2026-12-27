@@ -74,10 +74,22 @@ class Home private constructor(private val context: Context) {
     } catch (e: Exception) { Log.w("moflo", "dessin $id illisible", e); null }
 
     /** Garde le dessin et l'accroche. Faux si le téléphone n'a plus de place. */
-    fun keep(d: org.moflo.core.Drawing, id: Long = System.currentTimeMillis()): Boolean {
+    fun keep(d: org.moflo.core.Drawing, id: Long = System.currentTimeMillis(), alone: Boolean = false): Boolean {
         try { album.mkdirs(); java.io.File(album, "$id.json").writeText(d.toJson()) } catch (e: java.io.IOException) { Log.w("moflo", "dessin non gardé", e); return false }
-        sheets.put(id, d); tell { drew(id, id) }
+        sheets.put(id, d); tell { if (alone) drewAlone(id, id) else drew(id, id) }
         return true
+    }
+
+    /** Resté seul assez longtemps, il a fait un dessin : le voilà au mur. */
+    fun surprise(gone: Long): Boolean {
+        val now = System.currentTimeMillis()
+        val art = ask {
+            if (!solo(now, gone)) null else {
+                val friend = if (life.path.shown[org.moflo.core.Talent.FRIENDS.ordinal] >= 3) pal(Math.random())?.card?.sheet else null
+                org.moflo.core.Artist(life.sheet, life.age, life.interests, life.path.shown[org.moflo.core.Talent.DRAW.ordinal].toInt()).alone(now / org.moflo.core.DAY, friend)
+            }
+        } ?: return false
+        return keep(art, now, alone = true)
     }
 
     var sound: Boolean

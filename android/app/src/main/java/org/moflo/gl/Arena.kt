@@ -7,9 +7,9 @@ import kotlin.math.min
 
 /** Un mini-jeu, dans la même chambre. Une partie par scène : rejouer appelle [restart]. */
 class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) : Scene(cue) {
-    private class Self(val sheet: Sheet, val growth: Growth, val worn: Set<Accessory>, val emblem: Topic?, val mood: Double, val skill: Double, val known: List<Trick>, val topics: List<Topic>, val found: List<Gift>)
+    private class Self(val sheet: Sheet, val growth: Growth, val worn: Set<Accessory>, val emblem: Topic?, val bloom: Int, val calling: Talent?, val mood: Double, val skill: Double, val known: List<Trick>, val topics: List<Topic>, val found: List<Gift>)
 
-    private val self = home.ask { begin(System.currentTimeMillis()); Self(life.sheet, life.growth, life.worn.toSet(), life.interests.firstOrNull().takeIf { life.stage == Stage.GROWN }, mood, skill(game), life.known, life.interests, life.found) }!!
+    private val self = home.ask { begin(System.currentTimeMillis()); Self(life.sheet, life.growth, life.worn.toSet(), life.interests.firstOrNull().takeIf { life.stage == Stage.GROWN }, life.path.bloom, life.path.calling, mood, skill(game), life.known, life.interests, life.found) }!!
     private var actor = Actor(self.sheet)
     private var body: Gl.Body? = null
     private var toy: Gl.Solid? = null
@@ -28,7 +28,7 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
     private val known = self.known
 
     override fun start(gl: Gl) {
-        val b = gl.Body(self.sheet, self.growth, self.worn, self.emblem); body = b
+        val b = gl.Body(self.sheet, self.growth, self.worn, self.emblem, self.bloom, self.calling); body = b
         toy = gl.Solid(Mesh.ball(intArrayOf(0xFF7D6B, 0xFFFAF0, 0xFF7D6B, 0xFFD166), Ball.RADIUS))
         wide = 1.05 + .5 * self.growth.size; tall = b.height * .84
         // Un peu plus petite ici, pour tenir sous son carton.

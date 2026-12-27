@@ -35,6 +35,7 @@ class Wallpaper : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             loop.visible(visible)
+            if (visible) room.saver = getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
             if (!visible) Home.of(this@Wallpaper).save()
         }
 

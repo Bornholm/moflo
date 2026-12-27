@@ -41,6 +41,15 @@ DEFINE sport (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
 DEFINE art (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
 DEFINE dance (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
 
+DEFINE books (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+DEFINE games (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+DEFINE nature (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Le manque de tendresse, la confiance, la fierté : les étages du milieu
+DEFINE longing (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+DEFINE trust (TERM low LINEAR (0.4, 0.1), TERM high LINEAR (0.15, 0.5));
+DEFINE pride (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
 // A au moins un centre d'intérêt
 DEFINE curious (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
 
@@ -60,6 +69,14 @@ DEFINE stretch (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2
 DEFINE wait (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
 DEFINE beg (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
 DEFINE draw (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+
+DEFINE read (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE blocks (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE garden (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE cherish (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE explore (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE shine (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE create (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
 
 // La nuit, on dort. Sauf si la personne vient d'habitude à cette heure-là.
 IF night IS yes AND hope IS low THEN sleep IS must;
@@ -118,11 +135,52 @@ IF hope IS high THEN wait IS must;
 
 // Réclamer à manger
 IF night IS yes OR hunger IS low THEN beg IS none;
-IF night IS no AND hunger IS high THEN beg IS low;
-IF night IS no AND hunger IS high AND greedy IS high THEN beg IS some;
+IF night IS no AND hunger IS high THEN beg IS some;
+IF night IS no AND hunger IS high AND greedy IS high THEN beg IS high;
 
 // Dessiner
 IF night IS yes OR fatigue IS extreme THEN draw IS none;
 IF night IS no THEN draw IS low;
 IF night IS no AND dreamy IS high AND boredom IS high THEN draw IS some;
 IF night IS no AND art IS high THEN draw IS high;
+
+// Lire
+IF night IS yes OR fatigue IS extreme THEN read IS none;
+IF night IS no THEN read IS low;
+IF night IS no AND dreamy IS high THEN read IS some;
+IF night IS no AND books IS high THEN read IS high;
+
+// Empiler des cubes
+IF night IS yes OR fatigue IS extreme THEN blocks IS none;
+IF night IS no THEN blocks IS low;
+IF night IS no AND playful IS high AND boredom IS high THEN blocks IS some;
+IF night IS no AND games IS high THEN blocks IS high;
+
+// S'occuper de sa plante
+IF night IS yes OR fatigue IS extreme THEN garden IS none;
+IF night IS no THEN garden IS low;
+IF night IS no AND nature IS high THEN garden IS high;
+
+// Se consoler avec ce que tu lui as laissé
+IF night IS yes OR longing IS low THEN cherish IS none;
+IF night IS no AND longing IS high THEN cherish IS some;
+
+// ---- La pyramide ----
+// Chaque étage multiplie les envies qui en dépendent. Le corps d'abord, puis la
+// sécurité, le lien, la fierté, et tout en haut l'envie de créer. Un étage ne se
+// ferme jamais tout à fait : seul, il garde une vie à lui.
+
+// Explorer : le ventre plein, et assez rassuré pour quitter son coin
+IF hunger IS high OR fatigue IS high THEN explore IS low;
+IF hunger IS low AND trust IS low THEN explore IS some;
+IF hunger IS low AND fatigue IS low AND trust IS high THEN explore IS must;
+
+// Se montrer : chanter, danser, jouer. Il faut aussi se sentir aimé
+IF hunger IS high OR fatigue IS high THEN shine IS low;
+IF longing IS high THEN shine IS some;
+IF hunger IS low AND fatigue IS low AND longing IS low THEN shine IS must;
+
+// Créer et apprendre : quand tout le reste va bien
+IF hunger IS high OR fatigue IS high THEN create IS low;
+IF longing IS high OR pride IS low THEN create IS some;
+IF hunger IS low AND fatigue IS low AND longing IS low AND pride IS high THEN create IS must;

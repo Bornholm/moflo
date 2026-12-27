@@ -157,4 +157,27 @@
     <string name="nick_about">El apodo se queda en tu teléfono. Tus amigos seguirán viendo %1$s.</string>
     <string name="nick_ok">Listo</string>
     <string name="salute_do">Hacerlo</string>
+    <string name="hint_bed">Llévalo a su cama, a la izquierda.</string>
+    <string name="hint_lamp">Toca la lámpara para apagarla.</string>
+    <string name="hint_not_tired">¡No tiene sueño! A la cama se va de noche, o después de jugar mucho.</string>
+    <string name="news">¡Nuevo! Ya sabe %1$s.</string>
+    <string name="path_title">Su camino</string>
+    <string name="path_next">Cada etapa pide tiempo y momentos juntos. Nunca pierde nada: tómate el tuyo.</string>
+    <string name="path_all">Recorrió todo el camino contigo. Quedan todos los días por venir.</string>
+    <string name="path_talents">Lo que sabe hacer</string>
+    <string name="path_how">Así avanza: %1$s.</string>
+    <string name="path_calling">Su vocación</string>
+    <string name="step_born">Salió del huevo</string>
+    <string name="step_kid">Primeras palabras</string>
+    <string name="step_grown">Grande</string>
+    <string name="step_bloom1">Su vocación</string>
+    <string name="step_bloom2">Las manchas</string>
+    <string name="step_bloom3">El collar</string>
+    <string name="step_bloom4">Las estrellas</string>
+    <string name="feast_title">¡%1$s creció!</string>
+    <string name="feast_season">¡%1$s cambió!</string>
+    <string name="feast_kid">Ya tiene palabras propias y empieza a leer.</string>
+    <string name="feast_grown">Habla con frases completas. Lo que más le apasiona le dejó una marca en la frente.</string>
+    <string name="feast_bloom">Mira su cuarto: también cambió.</string>
+    <string name="feast_ok">Bien hecho, los dos</string>
 </resources>

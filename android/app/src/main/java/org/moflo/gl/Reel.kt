@@ -8,9 +8,9 @@ import kotlin.math.sin
 
 /** Pendant le dessin à deux : il regarde le crayon, puis tient le sien. */
 class Easel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
-    private class Self(val sheet: Sheet, val growth: Growth, val worn: Set<Accessory>, val emblem: Topic?, val mood: Double)
+    private class Self(val sheet: Sheet, val growth: Growth, val worn: Set<Accessory>, val emblem: Topic?, val bloom: Int, val calling: Talent?, val mood: Double)
 
-    private val self = home.ask { begin(System.currentTimeMillis()); Self(life.sheet, life.growth, life.worn.toSet(), life.interests.firstOrNull().takeIf { life.stage == Stage.GROWN }, mood) }!!
+    private val self = home.ask { begin(System.currentTimeMillis()); Self(life.sheet, life.growth, life.worn.toSet(), life.interests.firstOrNull().takeIf { life.stage == Stage.GROWN }, life.path.bloom, life.path.calling, mood) }!!
     private val actor = Actor(self.sheet)
     private var body: Gl.Body? = null
     override val rate = 30
@@ -22,7 +22,7 @@ class Easel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
     private var nodAt = 4.0
 
     override fun start(gl: Gl) {
-        val b = gl.Body(self.sheet, self.growth, self.worn, self.emblem); body = b
+        val b = gl.Body(self.sheet, self.growth, self.worn, self.emblem, self.bloom, self.calling); body = b
         actor.place(.0, .32); actor.facing = -.12; actor.mood = self.mood.coerceAtLeast(.3)
         actor.emit = { p -> val (x, y) = over(actor, b); puff(p, x, y) }
         repeat(20) { actor.update(.033) }
@@ -47,8 +47,8 @@ class Easel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
 
 /** Une photo qui bouge : un souvenir rejoué, avec sa taille et ses habits d'alors. */
 class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
-    private class Self(val sheet: Sheet, val topics: List<Topic>, val salute: List<Stroke>)
-    private val self = home.ask { Self(life.sheet, life.interests, life.salute) }!!
+    private class Self(val sheet: Sheet, val topics: List<Topic>, val salute: List<Stroke>, val calling: Talent?)
+    private val self = home.ask { Self(life.sheet, life.interests, life.salute, life.path.calling) }!!
     private var actors: List<Actor> = emptyList()
     private var bodies: List<Gl.Body> = emptyList()
     private var plot = ArrayDeque<Pair<Double, () -> Unit>>()
@@ -77,18 +77,19 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
         when (s.event) {
             Event.BORN -> Decor.nest(frame)
             Event.MET -> Decor.yard(frame)
-            else -> Decor.room(frame, Clock.LOCAL.hour(s.at), self.topics)
+            else -> Decor.room(frame, Clock.LOCAL.hour(s.at), self.topics, lamp = Decor.dusk(Clock.LOCAL.hour(s.at)), bed = false)
         },
     )
 
     private fun begin(gl: Gl, s: Souvenir, with: Card?) {
         bodies.forEach { it.free() }; grown?.free(); grown = null; gift = null
         now = s; friend = with; clock = .0; zoom = 1f
-        val stage = s.event == Event.STAGE
+        val stage = s.event == Event.STAGE; val season = if (s.event == Event.BLOOM) s.arg.toInt() else 0
         val two = s.event == Event.MET && with != null
         zoom = if (two) .8f else 1f
-        val me = gl.Body(self.sheet, Life.grown(if (stage) max(.0, s.age - .16) else s.age), s.worn, null)
+        val me = gl.Body(self.sheet, Life.grown(if (stage) max(.0, s.age - .16) else s.age), s.worn, null, max(0, season - 1), self.calling)
         if (stage) grown = gl.Body(self.sheet, Life.grown(s.age + .06), s.worn, null)
+        if (season > 0) grown = gl.Body(self.sheet, Life.grown(s.age), s.worn, null, season, self.calling)
         bodies = if (two) listOf(me, gl.Body(with!!.sheet, Growth(with.age / 100.0), with.worn, null)) else listOf(me)
         actors = bodies.mapIndexed { i, _ ->
             Actor(if (i == 0) self.sheet else with!!.sheet).also { a ->
@@ -118,7 +119,8 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
                 at(2.6) { gift = Gift.valueOf(s.arg); a.play(Clip.NOD); tell(Cue.Heard(Noise.POP)) }
                 at(4.4) { many(Puff.STAR, 6); a.play(Clip.JUMP) }
             }
-            Event.STAGE -> { at(.8) { a.play(Clip.SPIN) }; at(1.5) { grown?.let { g -> bodies[0].free(); bodies = listOf(g); grown = null }; many(Puff.STAR, 10); tell(Cue.Heard(Noise.CHIME)) }; at(3.0) { a.play(Clip.JUMP); a.play(Clip.LAUGH) } }
+            Event.STAGE, Event.BLOOM -> { at(.8) { a.play(Clip.SPIN) }; at(1.5) { grown?.let { g -> bodies[0].free(); bodies = listOf(g); grown = null }; many(Puff.STAR, 10); tell(Cue.Heard(Noise.CHIME)) }; at(3.0) { a.play(Clip.JUMP); a.play(Clip.LAUGH) } }
+            Event.TALENT -> { val c = when (Talent.valueOf(s.arg.substringBefore(':'))) { Talent.DRAW -> Clip.SCRIBBLE; Talent.SONG -> Clip.SING; Talent.BALL -> Clip.HEADER; Talent.TALK -> Clip.LAUGH; Talent.FRIENDS -> Clip.WAVE }; at(.5) { a.play(c); a.play(Clip.JUMP) }; at(.9 + c.seconds) { many(Puff.STAR, 8) } }
             Event.RECORD -> { at(.5) { many(Puff.STAR, 10); a.play(Clip.JUMP); a.play(Clip.SPIN); a.play(Clip.JUMP) } }
             Event.MET -> {
                 at(.5) { a.play(Clip.WAVE) }; at(1.4) { actors.getOrNull(1)?.play(Clip.WAVE) }

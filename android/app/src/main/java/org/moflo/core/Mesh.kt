@@ -105,6 +105,13 @@ class Mesh private constructor(val vertices: FloatArray, val ranges: Map<Part, I
             return out.array()
         }
 
+        /** La couette : un galet de carrés cousus, bombé au-dessus de lui. */
+        fun quilt(tones: IntArray, seed: String): FloatArray {
+            val r = Rng("$seed/couette"); val v = ball(IntArray(320) { tones[r.int(tones.size)] }, 1.0, 2)
+            for (i in v.indices step STRIDE) { v[i] *= .98f; v[i + 1] *= if (v[i + 1] > 0) .5f else .34f; v[i + 2] *= .62f }
+            return v
+        }
+
         /** Un carton posé sur le sol, plus sombre sur les côtés, avec sa bande adhésive. */
         fun box(w: Double, h: Double, d: Double, card: Int, tape: Int): FloatArray {
             val out = Floats(); val x = w / 2; val z = d / 2

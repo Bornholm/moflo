@@ -58,37 +58,54 @@ object Decor {
     /** La couleur du sol à cette heure, pour prolonger la chambre sous la scène. */
     fun floor(hour: Double) = Light(hour).floor
 
-    private class Light(hour: Double) {
+    /** Son lit, au fond à gauche. Et la lampe, au bout de son fil : centre et rayon, en pixels. */
+    const val BED_X = -.72
+    const val BED_DEPTH = .62
+    fun lamp(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f - 11 * u, base - 392 * u, 24 * u) }
+    /** L'échelle des meubles et le bas du mur. */
+    private fun furniture(f: Frame): Pair<Float, Float> { val base = f.h * .632f; return min(f.unit / 111f, (base - f.h * .2f) / 442f) to base }
+
+    /** Fait-il assez noir dehors pour allumer ? */
+    fun dusk(hour: Double) = hour >= 19 || hour < 7
+
+    /** [lamp] : allumée, éteinte, ou nulle quand la question ne se pose pas. */
+    private class Light(private val hour: Double, private val lamp: Boolean? = null) {
         private val keys = listOf(0.0 to 0, 5.5 to 0, 7.5 to 1, 10.0 to 2, 17.0 to 2, 19.5 to 3, 21.5 to 0, 24.0 to 0)
         private val i = keys.indexOfLast { it.first <= hour }.coerceIn(0, keys.size - 2)
         private val t = ((hour - keys[i].first) / (keys[i + 1].first - keys[i].first)).coerceIn(.0, 1.0)
         private fun of(vararg c: Int) = blend(c[keys[i].second], c[keys[i + 1].second], t)
+        /** Dedans : la lampe réchauffe la pièce, le noir la bleuit. */
+        private fun inside(vararg c: Int) = of(*c).let { if (lamp == null || !dusk(hour)) it else if (lamp) blend(it, 0x8E6FB0, .28) else blend(it, 0x0B1030, .5) }
         val sky = of(0x1B2250, 0xFFD9B8, 0x9FDCF5, 0xFFB59A)
-        val wall = of(0x2C3778, 0x6275D9, 0x6478E0, 0x5B6FD6)
-        val floor = of(0x1F2860, 0x4353AD, 0x4757B5, 0x3C4AA3)
-        val rug = of(0xB88A4A, 0xFFD166, 0xFFD166, 0xFFC95C)
-        val rugIn = of(0xA3763C, 0xFFC048, 0xFFC048, 0xFFB740)
+        val wall = inside(0x2C3778, 0x6275D9, 0x6478E0, 0x5B6FD6)
+        val floor = inside(0x1F2860, 0x4353AD, 0x4757B5, 0x3C4AA3)
+        val rug = inside(0xB88A4A, 0xFFD166, 0xFFD166, 0xFFC95C)
+        val rugIn = inside(0xA3763C, 0xFFC048, 0xFFC048, 0xFFB740)
         val orb = 0xFFF1C9
         val hills = of(0x3A2F6B, 0x9C74B8, 0x6CC3A0, 0x8A5FA8)
         val dim = of(1, 0, 0, 0) and 0xFF
         val stars = when { keys[i].second == 0 && keys[i + 1].second == 0 -> 1.0; keys[i + 1].second == 0 -> t; keys[i].second == 0 -> 1 - t; else -> .0 }
         /** Course du soleil ou de la lune, de 0 à 1. */
         val course = if (hour in 6.5..20.5) (hour - 6.5) / 14 else ((hour + 24 - 20.5) % 24) / 10
-        fun shade(rgb: Int) = if (stars > 0) blend(rgb, 0x1B2250, .38 * stars) else rgb
+        fun shade(rgb: Int) = when { lamp == false && dusk(hour) -> blend(rgb, 0x0B1030, .62); lamp == true && dusk(hour) -> blend(rgb, 0x6A4A7A, .16); stars > 0 -> blend(rgb, 0x1B2250, .38 * stars); else -> rgb }
     }
 
     private fun canvas(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).let { it to Pen(Canvas(it)) }
 
-    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList()): Bitmap {
+    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList(), lamp: Boolean = false, leaves: Int = 0, bloom: Int = 0, bed: Boolean = true): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
-        val l = Light(hour)
+        val l = Light(hour, lamp)
         val rug = f.unit / 111f
         val w = f.w.toFloat(); val h = f.h.toFloat()
         val base = h * .632f
         d.box(0f, 0f, w, h, l.wall)
         d.box(0f, base, w, h, l.floor)
         // Sur un écran court, les meubles rapetissent pour rester sous le nom et la bulle.
-        val u = min(rug, (base - h * .2f) / 442f)
+        val u = furniture(f).first
+        // Avec les saisons de sa vie, la chambre change aussi : des étoiles au mur, d'abord.
+        if (bloom >= 4) for ((a, b) in listOf(.08f to .16f, .2f to .24f, .36f to .13f, .52f to .2f, .66f to .11f, .8f to .17f, .93f to .12f, .12f to .34f, .46f to .29f)) { val k = 5 * rug; val sx = w * a; val sy = h * b; d.poly(blend(l.wall, 0xFFE9A8, if (lamp) .5 else .75), sx, sy - k * 1.6f, sx + k * .5f, sy - k * .5f, sx + k * 1.6f, sy, sx + k * .5f, sy + k * .5f, sx, sy + k * 1.6f, sx - k * .5f, sy + k * .5f, sx - k * 1.6f, sy, sx - k * .5f, sy - k * .5f) }
+        val (lx, ly, lr) = lamp(f)
+        if (lamp) for ((k, a) in listOf(6.2f to .07, 4.4f to .1, 2.8f to .16)) d.disc(lx, ly + lr * .4f, lr * k, blend(l.wall, 0xFFD98A, a))
         d.box(0f, base - 9 * u, w, base + 3 * u, l.shade(CREAM))
         // Fenêtre à droite, étagère à gauche, à la même hauteur au-dessus du sol.
         val cx = w / 2
@@ -110,6 +127,15 @@ object Decor {
         // Ses trouvailles s'alignent sur le rebord de la fenêtre.
         treasures.takeLast(5).forEachIndexed { i, g -> d.c.save(); d.c.translate(x(202f + i * 31f), y(229f)); d.c.scale(30 * u / 100, 30 * u / 100); gift(d.c, g); d.c.restore() }
 
+        // Une guirlande de fanions, puis des rideaux.
+        if (bloom >= 1) { val tones = listOf(CORAL, SUN, MINT, CREAM); for (i in 0..11) { val a = x(14f + i * 13.4f); val b = y(286f) + sin(i / 11f * PI).toFloat() * 14 * u; d.poly(l.shade(tones[i % 4]), a, b, a + 11 * u, b, a + 5.5f * u, b + 14 * u) } }
+        if (bloom >= 3) for (k in listOf(-1, 1)) { val e = 278f + k * 78f; d.poly(l.shade(CORAL), x(e), y(100f), x(e - k * 34f), y(100f), x(e - k * 22f), y(170f), x(e - k * 6f), y(196f), x(e - k * 14f), y(262f), x(e + k * 3f), y(262f)); d.poly(l.shade(0xE8576B), x(e), y(100f), x(e - k * 12f), y(100f), x(e - k * 5f), y(196f), x(e + k * 3f), y(262f)) }
+
+        // La lampe pend au bout de son fil.
+        d.box(lx - 1.2f * u, 0f, lx + 1.2f * u, ly - lr * .6f, l.shade(CREAM))
+        d.disc(lx, ly + lr * .42f, lr * .42f, if (lamp) 0xFFF3C4 else l.shade(PALE))
+        d.poly(if (lamp) 0xFFB35C else l.shade(CORAL), lx - lr * .35f, ly - lr * .7f, lx + lr * .35f, ly - lr * .7f, lx + lr, ly + lr * .4f, lx - lr, ly + lr * .4f)
+
         d.box(x(26f), y(250f), x(166f), y(260f), l.shade(SUN), 3 * u)
         // Vos dessins : le dernier au-dessus de l'étagère, bien en vue ; l'autre sous la fenêtre.
         drawings.takeLast(2).reversed().forEachIndexed { i, art ->
@@ -121,7 +147,7 @@ object Decor {
         }
         // Les objets arrivent avec les sujets dont on lui parle : une chambre vide au début, à son image ensuite.
         val frames = if (drawings.isEmpty()) 124f else 292f
-        val slots = listOf(Triple(30f, 200f, 46f), Triple(76f, 200f, 46f), Triple(120f, 200f, 46f), Triple(30f, frames, 52f), Triple(96f, frames, 52f), Triple(6f, 478f, 66f), Triple(316f, 478f, 66f))
+        val slots = listOf(Triple(30f, 200f, 46f), Triple(76f, 200f, 46f), Triple(120f, 200f, 46f), Triple(30f, frames, 52f), Triple(96f, frames, 52f), Triple(6f, 478f, 66f))
         topics.take(slots.size).forEachIndexed { i, t ->
             val (sx, sy, size) = slots[i]
             if (i in 3..4) d.box(x(sx - 5), y(sy - 5), x(sx + size + 5), y(sy + size + 5), l.shade(CREAM), 4 * u)
@@ -129,10 +155,32 @@ object Decor {
             thing(d, t, l::shade)
             d.c.restore()
         }
+        plant(d, x(312f), y(552f), 72 * u, leaves, l::shade)
         val gy = f.ground(.32)
         d.disc(cx, gy + 6 * rug, 172 * rug, l.rug, 50 * rug); d.disc(cx, gy + 4 * rug, 138 * rug, l.rugIn, 37 * rug)
+        if (bloom >= 2) for (i in 0 until 14) { val a = i * 2 * PI / 14; d.disc(cx + (cos(a) * 155).toFloat() * rug, gy + 5 * rug + (sin(a) * 43).toFloat() * rug, 7 * rug, l.shade(if (i % 2 == 0) CORAL else CREAM), 4 * rug) }
+        // Son lit : un panier moelleux, posé devant le mur.
+        if (!bed) return bmp
+        val bx = f.x(BED_X); val by = f.ground(BED_DEPTH)
+        d.disc(bx, by + 10 * rug, 90 * rug, blend(l.floor, 0x0B1030, .3), 33 * rug)
+        d.disc(bx, by, 88 * rug, l.shade(0xC98A4B), 34 * rug); d.disc(bx, by - 5 * rug, 84 * rug, l.shade(0xE8B777), 30 * rug); d.disc(bx, by - 3 * rug, 70 * rug, l.shade(0x8ECDF2), 23 * rug)
+        d.disc(bx - 34 * rug, by - 14 * rug, 33 * rug, l.shade(CREAM), 13 * rug)
         return bmp
     }
+
+    /** Sa plante, de la graine à la fleur, dans un carré de [size] posé en ([x], [y]) par son bas à gauche. */
+    private fun plant(d: Pen, x: Float, y: Float, size: Float, leaves: Int, s: (Int) -> Int) {
+        d.c.save(); d.c.translate(x, y - size); d.c.scale(size / 100, size / 100)
+        d.poly(s(CORAL), 26f, 62f, 74f, 62f, 66f, 100f, 34f, 100f); d.poly(s(0xE8576B), 58f, 62f, 74f, 62f, 66f, 100f, 56f, 100f); d.box(22f, 56f, 78f, 66f, s(0xFF9D8C), 3f); d.disc(50f, 57f, 22f, s(0x7A4E2B), 4f)
+        val green = s(0x4FA884); val light = s(0x6CC3A0)
+        if (leaves == 1) { d.line(green, 5f, 50f, 56f, 50f, 40f); d.poly(light, 50f, 42f, 36f, 36f, 40f, 28f); d.poly(green, 50f, 42f, 64f, 34f, 58f, 27f) }
+        if (leaves >= 2) { val top = if (leaves == 2) 14f else -6f; d.line(green, 5f, 50f, 56f, 50f, top); d.poly(light, 50f, 46f, 18f, 38f, 24f, 18f, 44f, 26f); d.poly(green, 50f, 40f, 82f, 30f, 76f, 10f, 56f, 20f); d.poly(green, 50f, 26f, 28f, 14f, 34f, 0f, 48f, 8f) }
+        if (leaves == 3) d.poly(s(0xFF9FAE), 50f, -22f, 60f, -8f, 50f, 2f, 40f, -8f)
+        if (leaves >= 4) { for (i in 0 until 6) { val a = i * PI / 3; d.disc(50f + (cos(a) * 15).toFloat(), -12f + (sin(a) * 15).toFloat(), 10f, s(if (i % 2 == 0) 0xFF9FAE else 0xFFB9C4)) }; d.disc(50f, -12f, 9f, s(SUN)) }
+        d.c.restore()
+    }
+    /** Où toucher la plante. */
+    fun pot(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f + 153 * u, base - 30 * u, 44 * u) }
 
     /** Le coin dessin : la chambre sans ses meubles, pour ne pas distraire de la feuille. */
     fun corner(f: Frame, hour: Double): Bitmap {
@@ -222,14 +270,27 @@ object Decor {
         return bmp
     }
 
-    // ---- Vignettes : bouffées d'humeur puis goûters et trouvailles, 6 colonnes de 6 ----
+    // ---- Vignettes : bouffées d'humeur goûters, trouvailles, objets du quotidien et sujets, 7 colonnes de 7 ----
 
-    const val GRID = 6
+    const val GRID = 7
     fun cell(p: Puff) = p.ordinal
     fun cell(f: Food) = 8 + f.ordinal
     const val BOWL = 14
     fun cell(g: Gift) = 15 + g.ordinal
     const val PENCIL = 25
+    const val PILLOW = 26
+    const val CLOUD = 27
+    const val BOOK = 28
+    const val CAN = 29
+    const val BLOCK = 30
+    const val BLOCKS = 3
+    fun cell(t: Topic) = 33 + t.ordinal
+
+    /** Ce qui flotte dans la bulle d'un rêve. */
+    fun dream(part: String): Int { val arg = part.substringAfter(':'); return when (part.substringBefore(':')) {
+        "FOOD" -> cell(Food.valueOf(arg)); "GIFT" -> cell(Gift.valueOf(arg)); "TOPIC" -> cell(Topic.valueOf(arg)); "FRIEND" -> cell(Topic.FRIENDS)
+        "PENCIL" -> PENCIL; "BALL" -> cell(Topic.SPORT); "SONG" -> cell(Topic.MUSIC); else -> cell(Puff.HEART)
+    } }
 
     fun sprites(size: Int): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -240,6 +301,12 @@ object Decor {
         at(BOWL) { val d = Pen(c); d.poly(0xFF7D6B, 10f, 50f, 90f, 50f, 78f, 90f, 22f, 90f); d.poly(0xE8576B, 60f, 50f, 90f, 50f, 78f, 90f, 58f, 90f); d.disc(50f, 50f, 40f, CREAM, 11f); d.disc(50f, 51f, 32f, 0xC9B59A, 7f) }
         at(PENCIL) { val d = Pen(c); d.poly(SUN, 24f, 62f, 70f, 10f, 88f, 26f, 42f, 78f); d.poly(0xE5B53F, 33f, 70f, 79f, 18f, 88f, 26f, 42f, 78f); d.poly(0xFFE3C4, 24f, 62f, 42f, 78f, 12f, 92f); d.poly(INK, 17f, 80f, 24f, 87f, 12f, 92f); d.poly(CORAL, 70f, 10f, 78f, 2f, 96f, 18f, 88f, 26f) }
         for (g in Gift.entries) at(cell(g)) { gift(c, g) }
+        at(PILLOW) { val d = Pen(c); d.poly(CREAM, 8f, 34f, 26f, 26f, 74f, 26f, 92f, 34f, 86f, 54f, 92f, 76f, 74f, 82f, 26f, 82f, 8f, 76f, 14f, 54f); d.poly(PALE, 26f, 82f, 74f, 82f, 92f, 76f, 88f, 62f, 50f, 70f, 12f, 62f, 8f, 76f); d.disc(34f, 46f, 5f, SUN); d.disc(58f, 42f, 5f, CORAL); d.disc(70f, 56f, 5f, MINT) }
+        at(CLOUD) { val d = Pen(c); d.disc(28f, 56f, 24f, CREAM, 22f); d.disc(50f, 42f, 30f, CREAM, 28f); d.disc(74f, 54f, 23f, CREAM, 22f); d.disc(52f, 64f, 34f, CREAM, 20f) }
+        at(BOOK) { val d = Pen(c); d.poly(CORAL, 4f, 30f, 50f, 38f, 96f, 30f, 96f, 86f, 50f, 94f, 4f, 86f); d.poly(0xE8576B, 50f, 38f, 96f, 30f, 96f, 86f, 50f, 94f); d.line(CREAM, 4f, 10f, 28f, 50f, 34f, 90f, 28f); d.poly(SUN, 24f, 50f, 30f, 60f, 24f, 72f, 18f, 60f); d.poly(SUN, 76f, 50f, 82f, 60f, 76f, 72f, 70f, 60f) }
+        at(CAN) { val d = Pen(c); d.arc(0x3E88BC, 7f, 66f, 40f, 20f, 180f, 220f); d.poly(0x5AA7D6, 38f, 40f, 86f, 40f, 82f, 88f, 42f, 88f); d.poly(0x3E88BC, 66f, 40f, 86f, 40f, 82f, 88f, 66f, 88f); d.line(0x5AA7D6, 9f, 42f, 72f, 14f, 38f); d.poly(0x8ECDF2, 4f, 38f, 20f, 26f, 22f, 40f, 10f, 48f) }
+        listOf(CORAL to 0xE8576B, SUN to 0xE5B53F, MINT to 0x6CC3B0).forEachIndexed { i, (a, b) -> at(BLOCK + i) { val d = Pen(c); d.poly(a, 8f, 26f, 66f, 26f, 66f, 94f, 8f, 94f); d.poly(b, 66f, 26f, 90f, 10f, 90f, 76f, 66f, 94f); d.poly(blend(a, 0xFFFFFF, .4), 8f, 26f, 32f, 10f, 90f, 10f, 66f, 26f); when (i) { 0 -> d.disc(37f, 60f, 13f, CREAM); 1 -> d.poly(CREAM, 37f, 44f, 53f, 74f, 21f, 74f); else -> d.box(25f, 48f, 49f, 72f, CREAM) } } }
+        for (t in Topic.entries) at(cell(t)) { thing(Pen(c), t) { it } }
         return bmp
     }
 

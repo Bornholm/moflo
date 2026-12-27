@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { super.onStop(); Home.of(this).save(); Widget.refresh(this) }
 }
 
-enum class Screen { HOME, BOOK, SHOW, SCAN, DRAW, BOX }
+enum class Screen { HOME, BOOK, SHOW, SCAN, DRAW, BOX, PATH }
 
 @Composable
 fun App() {
@@ -86,13 +86,19 @@ fun App() {
     var screen by rememberSaveable { mutableStateOf(Debug.screen.also { Debug.screen = Screen.HOME }) }
     var guest by remember { mutableStateOf(Debug.guest.also { Debug.guest = null }) }
     if (!born) { EggScreen(home) { born = true }; return }
-    BackHandler(screen != Screen.HOME || guest != null) { if (guest != null) guest = null else screen = if (screen == Screen.SCAN) Screen.SHOW else Screen.HOME }
+    BackHandler(screen != Screen.HOME || guest != null) { if (guest != null) guest = null else screen = when (screen) { Screen.SCAN -> Screen.SHOW; Screen.PATH -> Screen.BOOK; else -> Screen.HOME } }
     var game by rememberSaveable { mutableStateOf(Debug.game.also { Debug.game = null }) }
     BackHandler(game != null) { game = null }
     val card = guest
+    // Une étape franchie se fête à la première occasion, jamais au milieu d'un jeu.
+    fun due() = home.ask { advance(System.currentTimeMillis()); life.path.feasts.firstOrNull() }
+    var feast by remember { mutableStateOf(due()) }
+    fun look() { feast = due() }
+    LaunchedEffect(screen, game, guest) { if (screen == Screen.HOME && game == null && guest == null) look() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (screen == Screen.HOME && game == null && guest == null) look() }
     // Les icônes du système restent lisibles sur les écrans clairs.
     val window = (LocalContext.current as? android.app.Activity)?.window
-    val light = card != null || screen == Screen.BOOK || screen == Screen.SHOW || screen == Screen.BOX
+    val light = card != null || screen == Screen.BOOK || screen == Screen.SHOW || screen == Screen.BOX || screen == Screen.PATH
     SideEffect { window?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         // Avant Android 8, les boutons du système restent blancs : il leur faut un fond.
         @Suppress("DEPRECATION")
@@ -101,7 +107,9 @@ fun App() {
     when {
         card != null -> YardScreen(home, card) { guest = null; screen = Screen.HOME }
         game != null -> GameScreen(home, game!!) { game = null }
-        screen == Screen.BOOK -> BookScreen(home, { screen = Screen.BOX }) { screen = Screen.HOME }
+        feast != null -> key(feast) { FeastScreen(home, feast!!) { home.tell { life.path.feasts.removeAll { it.key == feast!!.key } }; look(); if (feast == null) grew = true } }
+        screen == Screen.PATH -> PathScreen(home) { screen = Screen.BOOK }
+        screen == Screen.BOOK -> BookScreen(home, { screen = Screen.PATH }, { screen = Screen.BOX }) { screen = Screen.HOME }
         screen == Screen.DRAW -> DrawScreen(home) { screen = Screen.HOME }
         screen == Screen.BOX -> BoxScreen(home) { screen = Screen.HOME }
         screen == Screen.SHOW -> ShowScreen(home, { screen = Screen.HOME }) { screen = Screen.SCAN }
@@ -186,11 +194,24 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     /** Un souvenir dont il vient de reparler. */
     var recall by remember { mutableStateOf<Souvenir?>(null) }
     var loop by remember { mutableStateOf<Loop?>(null) }
+    /** Ce qu'il sait faire depuis un instant. */
+    var news by remember { mutableStateOf<String?>(null) }
 
-    fun say(s: Say, topic: Topic? = null) {
-        val line = home.ask { speech.line(s, life, topic) } ?: return
+    fun say(s: Say, topic: Topic? = null, friend: String = "") {
+        val line = home.ask { speech.line(s, life, topic, friend = friend) } ?: return
         said = line; saidAt++
         voice.speak(line.text, if (s == Say.COMFORT || s == Say.SLEEPING) .0 else .6)
+    }
+
+    /** Il a envie de bavarder : une opinion, un copain, une histoire, selon ce qu'il sait faire. */
+    var doing by remember { mutableStateOf<Room?>(null) }
+    fun chat() {
+        class Mood(val talk: Int, val pals: Int, val pal: Friend?, val topic: Topic?)
+        val m = home.ask { Mood(life.path.shown[Talent.TALK.ordinal].toInt(), life.path.shown[Talent.FRIENDS.ordinal].toInt(), pal(Math.random()), life.interests.take(4).randomOrNull()) } ?: return
+        if (m.pal != null && m.pals > 0 && (m.talk == 0 || Math.random() < .4)) {
+            say(Say.FRIEND, friend = m.pal.card.sheet.name)
+            if (m.pals > 1) m.pal.card.tricks.randomOrNull()?.let { t -> loop?.post { doing?.play(Clip.of(t)) } }
+        } else say(listOf(Say.OPINION, Say.LINK, Say.STORY).take(m.talk.coerceIn(1, 3)).random(), m.topic ?: Topic.entries.random())
     }
 
     val room = remember {
@@ -215,13 +236,24 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                 is Cue.Dozed -> { if (c.first) voice.noise(Noise.CHIME); say(Say.SLEEPING) }
                 is Cue.Dizzy -> say(Say.DIZZY)
                 is Cue.Slipping -> { voice.noise(Noise.SLIDE); say(Say.SLIDE) }
-                is Cue.Wants -> {
+                is Cue.Wants -> if (c.idea == Idea.CHAT) chat() else if (c.idea != Idea.SHOW) {
                     if (c.idea == Idea.DEAR) { home.tell { baptize(System.currentTimeMillis()) }; voice.noise(Noise.CHIME) }
-                    say(when (c.idea) { Idea.GIFT -> Say.GIFT; Idea.BALL -> Say.BRING; Idea.BOWL -> Say.HUNGRY; Idea.GLASS -> Say.GLASS; Idea.FIVE -> Say.FIVE; Idea.SALUTE -> Say.SALUTE; Idea.DRAW -> Say.DRAW; Idea.DEAR -> Say.DEAR })
+                    say(when (c.idea) { Idea.GIFT -> Say.GIFT; Idea.BALL -> Say.BRING; Idea.BOWL -> Say.HUNGRY; Idea.GLASS -> Say.GLASS; Idea.FIVE -> Say.FIVE; Idea.SALUTE -> Say.SALUTE; Idea.DRAW -> Say.DRAW; Idea.DEAR -> Say.DEAR; else -> Say.BED })
                     // Sur un petit écran, l'astuce cacherait l'objet posé devant lui.
-                    val room = context.resources.configuration.screenHeightDp >= 700 || c.idea !in setOf(Idea.GIFT, Idea.BALL, Idea.BOWL, Idea.DRAW)
-                    if (room && home.first("idea." + c.idea.name)) hint = when (c.idea) { Idea.GIFT -> R.string.hint_gift; Idea.BALL -> R.string.hint_ball; Idea.BOWL -> R.string.hint_bowl; Idea.GLASS -> R.string.hint_glass; Idea.FIVE -> R.string.hint_five; Idea.SALUTE -> R.string.hint_salute; Idea.DRAW -> R.string.hint_draw; Idea.DEAR -> R.string.hint_dear }
+                    val room = context.resources.configuration.screenHeightDp >= 700 || c.idea !in setOf(Idea.GIFT, Idea.BALL, Idea.BOWL, Idea.DRAW, Idea.BED)
+                    if (room && home.first("idea." + c.idea.name)) hint = when (c.idea) { Idea.GIFT -> R.string.hint_gift; Idea.BALL -> R.string.hint_ball; Idea.BOWL -> R.string.hint_bowl; Idea.GLASS -> R.string.hint_glass; Idea.FIVE -> R.string.hint_five; Idea.SALUTE -> R.string.hint_salute; Idea.DRAW -> R.string.hint_draw; Idea.DEAR -> R.string.hint_dear; else -> R.string.hint_bed }
                 }
+                is Cue.Shown -> {
+                    hint = null; news = speech.able(c.talent, c.rank); voice.noise(Noise.CHIME)
+                    if (c.talent == Talent.SONG) { voice.songs = c.rank + 1; voice.next = c.rank }
+                    if (c.talent == Talent.TALK || c.talent == Talent.FRIENDS) chat() else say(Say.SHOW)
+                }
+                is Cue.Tucked -> { purr.tap(); voice.noise(Noise.COO); say(if (c.night) Say.TUCKED else Say.SLEEPING); hint = if (c.night && home.first("lamp")) R.string.hint_lamp else null }
+                is Cue.NotTired -> if (home.first("nottired")) hint = R.string.hint_not_tired
+                is Cue.Lamp -> { purr.tap(); voice.noise(Noise.KICK); if (hint == R.string.hint_lamp) hint = null }
+                is Cue.Dark -> { say(Say.DARK); voice.noise(Noise.HUM) }
+                is Cue.Toppled -> voice.noise(Noise.KNOCK)
+                is Cue.Watered -> { voice.noise(Noise.POP); voice.feel(Feeling.PLEASED) }
                 is Cue.Taken -> { hint = null; purr.tap(); voice.noise(Noise.CHIME); say(Say.TAKEN) }
                 is Cue.Kept -> say(Say.KEPT)
                 is Cue.Draw -> { voice.noise(Noise.POP); go(Screen.DRAW) }
@@ -247,6 +279,8 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         })
     }
 
+    LaunchedEffect(Unit) { doing = room; voice.songs = 1 + (home.ask { life.path.shown[Talent.SONG.ordinal].toInt() } ?: 0) }
+    LaunchedEffect(news) { if (news != null) { delay(9000); news = null } }
     // Une phrase reste le temps de la lire, puis s'efface.
     LaunchedEffect(saidAt) { said?.let { delay(2600L + it.text.length * 55L); said = null } }
     LaunchedEffect(mine) { if (mine != null) { delay(7000); mine = null } }
@@ -284,10 +318,17 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         val favorite = home.ask { life.interests.firstOrNull() }
         val old = if (!asleep && (Debug.recall || gone > HOUR && Math.random() < .22)) home.ask { recall(now, Math.random()) } else null
         recall = old
+        val dreamt = !asleep && home.tell { tell(now) } == true
+        val alone = !asleep && home.surprise(gone)
+        if (alone) loop?.post { room.refreshSoon() }
+        val big = grew; grew = false
         say(
             when {
                 asleep -> Say.SLEEPING
+                big -> Say.GREW
                 renamed -> Say.NICKED
+                alone -> Say.SOLO
+                dreamt -> Say.DREAM
                 old != null -> Say.RECALL
                 expected && gone > 40 * MINUTE -> Say.WAITED
                 gone > 20 * HOUR -> Say.MISSED
@@ -367,6 +408,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                 Spacer(Modifier.width(10.dp))
                 RoundIcon(R.drawable.ic_book, stringResource(R.string.book)) { go(Screen.BOOK) }
             }
+            if (panel == Panel.NONE) news?.let { Text(stringResource(R.string.news, it), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter).padding(top = 78.dp, start = 24.dp, end = 24.dp).clip(RoundedCornerShape(24.dp)).background(Sun).clickable(role = Role.Button) { go(Screen.PATH) }.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp)) }
             if (lesson != null) SaluteGuide(stringResource(guide), strokes, Modifier.align(Alignment.BottomCenter)) { teach(false) }
             else Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 hint?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = Cream, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(Ink.copy(alpha = .75f)).padding(horizontal = 14.dp, vertical = 8.dp)) }

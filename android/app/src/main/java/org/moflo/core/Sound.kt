@@ -48,7 +48,10 @@ class Studio(private val sheet: Sheet, private val young: Double) {
     private val throat = 1.0 + r.next() * .2
 
     /** Son refrain à lui, pour la vie : hauteurs et durées, en temps. */
-    val tune: List<Pair<Int, Double>> = sheet.trait("refrain").let { t ->
+    val tune = compose("refrain")
+    /** Puis ceux qu'il compose en grandissant. */
+    private val tunes by lazy { listOf(tune, compose("refrain/2"), compose("refrain/3")) }
+    private fun compose(topic: String): List<Pair<Int, Double>> = sheet.trait(topic).let { t ->
         val scale = if (t.next() < .7) intArrayOf(0, 2, 4, 7, 9, 12) else intArrayOf(0, 3, 5, 7, 10, 12)
         val beat = List(4) { if (t.next() < .45) listOf(.5, .5) else if (t.next() < .3) listOf(.75, .25) else listOf(1.0) }.flatten()
         var at = 1 + t.int(3)
@@ -122,7 +125,8 @@ class Studio(private val sheet: Sheet, private val young: Double) {
             Noise.POP -> sweep(tuned(.0, 330.0), tuned(7.0, 560.0), .07, .04)
             Noise.MUNCH -> join(List(4) { crunch(v) }, .42)
             Noise.RUSTLE -> join(List(2) { wind(.2, 1200 * j(.15), 800.0, v) }, .16)
-            Noise.SING -> song(2.9, .72, listOf(Vowel.A, Vowel.O, Vowel.A, Vowel.U))
+            // Un refrain par palier ; au dernier, il se répond à lui-même, une quarte plus bas.
+            Noise.SING -> listOf(Vowel.A, Vowel.O, Vowel.A, Vowel.U).let { w -> if (take % 4 < 3) song(2.9, .72, w, tune = tunes[take % 4]) else song(2.9, .72, w).also { a -> add(a, song(2.9, .72, w.reversed(), -5.0), 0, .55) } }
             Noise.DANCE -> song(3.5, .6, listOf(Vowel.U, Vowel.A)).also { s -> for (b in 0 until 6) add(s, tap(tuned(if (b % 2 == 0) .0 else 7.0, if (b % 2 == 0) 220.0 else 330.0), .14), (b * .6 * RATE).toInt(), .45) }
             Noise.LAUGH -> utter(List(5) { i -> note(doubleArrayOf(7.0, 9.0, 7.0, 4.0, 2.0)[i], .11, -.1, Vowel.O, Vowel.A, .1, 1 - i * .1, .05) })
             Noise.YAWN -> utter(listOf(note(2.0, 1.2, -.4, Vowel.U, Vowel.A, .16), note(-5.0, .35, -.15, Vowel.A, Vowel.U, .25, .5, .0)))
@@ -167,7 +171,7 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         return level(join(List(2 + v.int(5)) { sing(base * (.9 + .5 * v.next()), base * (.9 + .5 * v.next()), .07 + .1 * v.next(), 22.0) }, .15 + .06 * v.next()), .035)
     }
 
-    private fun song(seconds: Double, beat: Double, vowels: List<Vowel>, down: Double = .0): FloatArray {
+    private fun song(seconds: Double, beat: Double, vowels: List<Vowel>, down: Double = .0, tune: List<Pair<Int, Double>> = this.tune): FloatArray {
         val out = ArrayList<Note>(); var t = .0; var i = 0
         // Petit, il chante un peu à côté ; il s'accorde en grandissant.
         val off = Rng("${sheet.seed}/justesse")

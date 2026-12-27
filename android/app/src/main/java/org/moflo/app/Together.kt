@@ -58,7 +58,7 @@ fun DrawScreen(home: Home, back: () -> Unit) {
     val speech = remember { Speech(Home.lang(context)) }
     val voice = remember { Voice(context, sheet, home.ask { life.growth.age } ?: .0) }
     DisposableEffect(Unit) { onDispose { voice.close() } }
-    val artist = remember { home.ask { Artist(life.sheet, life.age, life.interests) }!! }
+    val artist = remember { home.ask { Artist(life.sheet, life.age, life.interests, life.path.shown[Talent.DRAW.ordinal].toInt()) }!! }
     var loop by remember { mutableStateOf<Loop?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     var saidAt by remember { mutableIntStateOf(0) }

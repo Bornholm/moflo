@@ -35,6 +35,7 @@ object Debug {
             i.getStringExtra("worn")?.split(',')?.forEach { life.worn += Accessory.valueOf(it) }
             brain.advance(now)
             i.getStringExtra("activity")?.let { life.activity = Activity.valueOf(it); life.until = now + HOUR }
+            life.path.feasts.clear()
             home.replace(brain)
         }
         // Le lien : --ef trust .8 --es salute TAP,TAP,UP --es idea GIFT --es found KEY,SOCK
@@ -42,6 +43,17 @@ object Debug {
         i.getStringExtra("salute")?.let { s -> home.tell { life.salute = s.split(',').map(Stroke::valueOf) } }
         i.getStringExtra("found")?.let { s -> home.tell { s.split(',').forEach { life.treasures[Gift.valueOf(it).ordinal] = 1.0 } } }
         i.getStringExtra("idea")?.let { idea = Idea.valueOf(it) }
+        // Le chemin : --es practice BALL:12,DRAW:3 --es shown BALL:2 --ei bloom 2 --es feast STAGE:KID --es dream TOPIC:SEA+GIFT:SOCK --ei plant 9
+        fun pairs(k: String, set: (Talent, Double) -> Unit) = i.getStringExtra(k)?.split(',')?.forEach { p -> set(Talent.valueOf(p.substringBefore(':')), p.substringAfter(':').toDouble()) }
+        home.tell {
+            pairs("practice") { t, v -> life.path.practice[t.ordinal] = v }; pairs("shown") { t, v -> life.path.shown[t.ordinal] = v; life.path.practice[t.ordinal] = maxOf(life.path.practice[t.ordinal], Path.STEPS[v.toInt() - 1]) }
+            i.getStringExtra("calling")?.let { life.path.calling = Talent.valueOf(it) }; if (i.hasExtra("bloom")) life.path.bloom = i.getIntExtra("bloom", 0)
+            i.getStringExtra("feast")?.let { f -> val s = Souvenir(System.currentTimeMillis(), Event.valueOf(f.substringBefore(':')), f.substringAfter(':'), life.age, emptySet()); life.path.feasts.clear(); life.path.feasts += s }
+            i.getStringExtra("dream")?.let { life.dream = it; life.dreamTold = false }; if (i.hasExtra("plant")) life.plant = i.getIntExtra("plant", 0)
+            // --ez solo true : comme après cinq heures d'absence, avec de quoi dessiner seul.
+            if (i.getBooleanExtra("solo", false)) { life.soloAt = 0; life.lastSeen = System.currentTimeMillis() - 5 * HOUR }
+            if (i.hasExtra("tired")) life.fatigue = i.getFloatExtra("tired", 0f).toDouble()
+        }
         // --es screen BOX --es nick Zou --ez box true : des souvenirs de toutes sortes.
         recall = i.getBooleanExtra("recall", false)
         i.getStringExtra("screen")?.let { screen = Screen.valueOf(it) }

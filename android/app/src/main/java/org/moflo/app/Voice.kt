@@ -115,6 +115,10 @@ class Voice(private val context: Context, sheet: Sheet, young: Double) {
 
     private fun make(n: Noise, k: Int) = kept.getOrPut("$n/$k") { studio.noise(n, k) }
 
+    /** Combien de chansons il connaît, et celle qu'il veut faire entendre tout de suite. */
+    @Volatile var songs = 1
+    @Volatile var next: Int? = null
+
     private fun busy() = android.os.SystemClock.uptimeMillis() < singing
 
     fun speak(text: String, excited: Double = .5) { if (!busy()) out(true) { studio.speak(text, excited) } }
@@ -124,7 +128,8 @@ class Voice(private val context: Context, sheet: Sheet, young: Double) {
         // Sa chanson va jusqu'au bout ; une émotion ou un mot ne la coupe pas.
         if (n.mouth && busy()) return
         if (n == Noise.SING || n == Noise.DANCE || n == Noise.HUM) singing = android.os.SystemClock.uptimeMillis() + 2600
-        val k = when (n) { Noise.STEP -> take++ % 4; Noise.MUTTER -> take++ % 8; Noise.COO, Noise.SQUEAK, Noise.SNIFF, Noise.LAND -> take++ % 3; else -> 0 }
+        val k = when (n) { Noise.STEP -> take++ % 4; Noise.MUTTER -> take++ % 8; Noise.COO, Noise.SQUEAK, Noise.SNIFF, Noise.LAND -> take++ % 3; Noise.SING -> next ?: (Math.random() * songs).toInt(); else -> 0 }
+        if (n == Noise.SING) next = null
         out(n.mouth) { make(n, k) }
     }
 
