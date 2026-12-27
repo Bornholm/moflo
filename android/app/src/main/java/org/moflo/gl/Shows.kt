@@ -206,7 +206,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (quilt == null && !onCard) quilt = v.sheet.colors.let { gl.Solid(Mesh.quilt(intArrayOf(it.accent, 0xFFFAF0, 0x8ECDF2, 0xFFD166, it.belly), v.sheet.seed)) }
         if (v.salute != salute) { salute = v.salute; greeting = Greeting(salute) }
         // Seul un grognon boude, et c'est son charme : une absence n'est jamais reprochée.
-        a.rest = if (v.mood < .1 && v.sheet.temper == "grognon") Look.SULKY else Look.NEUTRAL
+        if (v.mood < .1 && v.sheet.temper == "grognon") a.rest = Look.SULKY else if (!onCard) a.rest = Look.NEUTRAL
         if (v.activity != activity) { activity = v.activity; pauseUntil = .0; if (!resting) { bedded = false; settling = -1.0; lampHeld = null } }
         val hour = Clock.LOCAL.hour(now)
         lit = lampHeld ?: (Decor.dusk(hour) && !resting && !a.asleep)
@@ -216,19 +216,40 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics, v.found, v.hung.mapNotNull(home::drawing), lit, v.leaves, v.bloom)); decor = scene }
     }
 
+    /** Le widget : une photo prise sur le vif, avec ce qu'il tient. Deux photos de suite se ressemblent rarement. */
+    private fun snapshot(a: Actor, act: Activity) {
+        fun one(vararg c: Clip?) = c[random.nextInt(c.size)]
+        a.asleep = act == Activity.SLEEP || act == Activity.DOZE
+        a.facing = listOf(-.55, -.3, .0, .35, .6)[random.nextInt(5)]
+        a.rest = if (random.nextDouble() < .4) Look.HAPPY else Look.NEUTRAL
+        val clip = when (act) {
+            Activity.SLEEP, Activity.DOZE -> null
+            Activity.DANCE, Activity.SING -> Clip.valueOf(act.name)
+            Activity.READ -> { a.facing = between(-.4, .3); Clip.READ }
+            Activity.BLOCKS -> { a.facing = .5; blocks = 2 + random.nextInt(3); Clip.BUILD }
+            Activity.GARDEN -> { a.facing = .5; Clip.BUILD }
+            Activity.DRAW -> Clip.SCRIBBLE
+            Activity.CHERISH -> Clip.CUDDLE
+            Activity.STRETCH -> one(Clip.STRETCH, Clip.YAWN)
+            Activity.BALL -> { a.facing = .5; ball.live = true; ball.x = .95; ball.y = between(.19, .7); ball.depth = -.05; one(null, Clip.LAUGH) }
+            Activity.BEG -> { a.watch = .0 to .3; one(Clip.WAVE, Clip.TILT) }
+            Activity.WINDOW, Activity.STUDY -> { a.facing = between(.5, 1.0); a.watch = .6 to .5; a.rest = Look.CURIOUS; one(null, Clip.TILT) }
+            Activity.WAIT, Activity.WANDER -> { a.watch = between(-.8, .8) to between(-.2, .6); one(null, Clip.WAVE, Clip.TILT, Clip.SNIFF, Clip.LAUGH) }
+        }
+        repeat(35) { a.update(.033) }
+        if (clip != null) { a.now(clip); repeat((clip.seconds * between(.35, .65) / .033).toInt()) { a.update(.033) } }
+    }
+
     /** Première image : déjà à sa place, comme si elle vivait là avant qu'on regarde. */
     private fun pose(a: Actor, act: Activity) {
         activity = act
         if (onCard) {
-            a.asleep = act == Activity.SLEEP || act == Activity.DOZE
-            a.facing = -.5
-            when (act) { Activity.DANCE, Activity.SING -> a.now(Clip.valueOf(act.name)); Activity.WINDOW, Activity.WAIT -> { a.watch = .8 to .4; a.rest = Look.CURIOUS }; else -> {} }
-            repeat(45) { a.update(.033) }
+            snapshot(a, act)
             return
         }
         when (act) {
-            Activity.WINDOW -> { a.place(.78, .95); a.facing = 2.6 }
-            Activity.STUDY -> { a.place(-.75, .95); a.facing = -2.3 }
+            Activity.WINDOW -> { a.place(.78, .95); a.facing = 1.25 }
+            Activity.STUDY -> { a.place(-.75, .95); a.facing = -1.25 }
             Activity.WAIT, Activity.BEG -> a.place(.0, .05)
             Activity.SLEEP -> { a.place(Decor.BED_X, Decor.BED_DEPTH); a.facing = .3; a.asleep = true }
             Activity.DOZE -> a.asleep = true
@@ -248,6 +269,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val a = actor ?: return
         val b = body ?: return
         arrival?.let { arrival = null; greet(a, it) }
+        if (glanced) { glanced = false; glance(a) }
         if (!onCard) { feel(a, dt); plan(a, dt) }
         val n = night.toFloat()
         val m = meal
@@ -266,7 +288,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         cover(gl, a, b, dt)
         prop(gl, a, b, dt); tools(gl, a, b, dt)
         if (a.asleep) { sleepPuff -= dt; if (sleepPuff < 0) { sleepPuff = 2.4; if (inApp && !a.held) { snore = !snore; if (snore) tell(Cue.Heard(Noise.BREATH)) }; val (x, y) = over(a, b); puff(Puff.SLEEP, x + frame.unit * .4f, y) } }
-        bits(gl, dt)
+        bits(gl, if (onCard) .5 else dt)
         dreams(gl, a, b, dt)
     }
 
@@ -351,8 +373,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         pauseUntil = time + between(1.2, 4.0)
         when (activity) {
             Activity.WANDER -> { a.goTo(between(-1.1, 1.1), between(.05, .85)); a.facing = between(-.9, .9); if (random.nextDouble() < .35) a.play(if (random.nextBoolean()) Clip.SNIFF else Clip.TILT) }
-            Activity.WINDOW -> { a.goTo(.78, .95); a.facing = 2.6; if (random.nextDouble() < .3) a.play(Clip.PEEK) }
-            Activity.STUDY -> { a.goTo(-.75, .95); a.facing = -2.3; a.play(if (random.nextBoolean()) Clip.SNIFF else Clip.TILT) }
+            Activity.WINDOW -> { a.goTo(.78, .95); a.facing = away(1); if (random.nextDouble() < .3) a.play(Clip.PEEK) }
+            Activity.STUDY -> { a.goTo(-.75, .95); a.facing = away(-1); a.play(if (random.nextBoolean()) Clip.SNIFF else Clip.TILT) }
             Activity.SING, Activity.DANCE -> { a.goTo(.0, .32); a.facing = -.4; a.play(Clip.valueOf(activity.name)) }
             Activity.BALL -> { if (!ball.live) { ball.x = 1.4; ball.depth = .3; ball.toss(-1.4, 1.0, .0) } }
             Activity.STRETCH -> { a.play(Clip.STRETCH); a.play(Clip.YAWN) }
@@ -362,9 +384,26 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             Activity.READ -> { a.goTo(.5, .35); a.facing = -.3; a.play(Clip.READ); if (random.nextDouble() < .2) a.play(Clip.LAUGH); pauseUntil = time + .3 }
             Activity.BLOCKS -> { a.goTo(-.1, .3); a.facing = .5; if (near(a, -.1, .3)) { a.play(Clip.BUILD); stacking = time + .8 } }
             Activity.GARDEN -> { a.goTo(.72, .85); a.facing = 1.0; a.play(if (random.nextDouble() < .6) Clip.BUILD else Clip.SNIFF) }
-            Activity.CHERISH -> { a.goTo(-.3, .7); a.facing = if (random.nextBoolean()) -2.4 else -.3; a.play(if (random.nextBoolean()) Clip.CUDDLE else Clip.TILT); pauseUntil = time + between(3.0, 6.0) }
+            Activity.CHERISH -> { a.goTo(-.3, .7); a.facing = away(-1); a.play(if (random.nextBoolean()) Clip.CUDDLE else Clip.TILT); pauseUntil = time + between(3.0, 6.0) }
             Activity.SLEEP, Activity.DOZE -> {}
         }
+    }
+
+    /** Occupé par le fond de la chambre : de profil, ou un œil vers toi. De dos, rarement, et jamais en fond d'écran. */
+    private fun away(side: Int) = random.nextDouble().let { if (it < .45) 1.25 * side else if (it < .8 || !inApp) -.25 else 2.5 * side }
+
+    /** L'écran vient de se rallumer sur le fond d'écran. */
+    @Volatile var glanced = false
+
+    /** Il t'a vu : dès la première image, son visage est tourné vers toi. */
+    private fun glance(a: Actor) {
+        if (a.asleep || resting || held || ball.live || meal != null) return
+        val busy = activity == Activity.READ || activity == Activity.BLOCKS || activity == Activity.GARDEN || activity == Activity.DRAW
+        if (busy && kotlin.math.cos(a.pose.yaw) > .5) return
+        a.hush(); a.halt(); a.facing = -.25
+        repeat(30) { a.update(.033) }
+        attention = time + between(6.0, 9.0); pauseUntil = time + 2.5
+        a.play(listOf(Clip.WAVE, Clip.TILT, Clip.LAUGH, Clip.NOD)[random.nextInt(4)])
     }
 
     // ---- Le lit, la lampe, les rêves ----
@@ -445,14 +484,14 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     private var blocks = 0
     private var stacking = .0
     private var fall = -1.0
-    private val towerX = .62
+    private val towerX = if (onCard) .95 else .62
 
     private fun tools(gl: Gl, a: Actor, b: Gl.Body, dt: Double) {
-        if (onCard) return
         val n = b.growth.size.toFloat(); val s = frame.unit * frame.scale(a.pose.depth); val x = frame.x(a.pose.x); val foot = foot(a) - a.pose.lift.toFloat() * s
         when {
             a.clip == Clip.READ -> gl.sprite(Decor.BOOK, x + s * .08f * sin(a.pose.yaw).toFloat(), foot - s * b.height * .24f, s * .78f * (.6f + .4f * n))
-            a.clip == Clip.BUILD && activity == Activity.GARDEN -> { gl.sprite(Decor.CAN, x + s * .55f * n, foot - s * b.height * .5f, s * .5f, 1f, .35f); if ((time % .5) < dt) puff(Puff.DROP, x + s * .8f, foot - s * .5f) }
+            onCard && a.clip == Clip.SCRIBBLE -> gl.sprite(Decor.PENCIL, x + s * .5f * n, foot - s * b.height * .3f, s * .5f)
+            a.clip == Clip.BUILD && activity == Activity.GARDEN -> { gl.sprite(Decor.CAN, x + s * (if (onCard) .95f else .55f) * n, foot - s * b.height * (if (onCard) .28f else .5f), s * .5f, 1f, .35f); if ((time % .5) < dt) puff(Puff.DROP, x + s * .8f, foot - s * .5f) }
             a.clip == Clip.CUDDLE && activity == Activity.CHERISH -> gl.sprite(home.ask { life.found.lastOrNull() }?.let(Decor::cell) ?: Decor.cell(Puff.HEART), x, foot - s * b.height * .22f, s * .46f)
         }
         // La tour garde ses cubes tant qu'il joue ; à cinq ou six, elle tombe.

@@ -29,7 +29,7 @@ class Frame(
 
     companion object {
         /** Petite image du widget : la créature occupe presque toute la hauteur, à gauche. */
-        fun card(w: Int, h: Int) = if (tall(w, h)) Frame(w, h, min(w / 3f, h / 3.9f), w / 2f, .9f, .0f) else Frame(w, h, h / 2.75f, h * .48f, .88f, .0f)
+        fun card(w: Int, h: Int) = if (tall(w, h)) Frame(w, h, min(w / 3f, h / 3.9f), w / 2f, .9f, .0f) else Frame(w, h, h / 3.15f, h * .5f, .9f, .0f)
 
         /** Plus haut que large : le texte passe au-dessus de la créature. */
         fun tall(w: Int, h: Int) = h > w * .75f

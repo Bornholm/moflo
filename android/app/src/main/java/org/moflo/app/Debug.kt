@@ -71,6 +71,16 @@ object Debug {
         if (i.hasExtra("auto")) auto = i.getBooleanExtra("auto", false)
         i.getStringExtra("game")?.let { game = Game.valueOf(it) }
         i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(seed(it), 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }
+        // --ez cards true : le widget dans chaque activité, trois fois, dans files/cartes/.
+        if (i.getBooleanExtra("cards", false)) kotlin.concurrent.thread {
+            val dir = java.io.File(c.filesDir, "cartes").apply { mkdirs() }
+            for (act in Activity.entries) for (k in 0..2) {
+                home.ask { life.activity = act; life.until = System.currentTimeMillis() + HOUR }
+                org.moflo.gl.Loop.picture(c, 500, if (k == 2) 500 else 240, org.moflo.gl.Room(home, inApp = false, onCard = true))
+                    ?.let { b -> java.io.File(dir, "$act-$k.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            }
+            android.util.Log.i("moflo", "cartes prêtes")
+        }
         i.replaceExtras(null as android.os.Bundle?)
     }
 }

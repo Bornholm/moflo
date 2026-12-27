@@ -14,7 +14,7 @@ import org.moflo.gl.Loop
 import org.moflo.gl.Room
 import kotlin.concurrent.thread
 
-/** Un coup d'œil sur l'écran d'accueil : une seule image, refaite toutes les demi-heures et quand on quitte l'application. */
+/** Un coup d'œil sur l'écran d'accueil : une seule image, refaite toutes les demi-heures et quand on quitte l'application ou l'écran de veille. */
 class Widget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val done = goAsync()
@@ -24,7 +24,12 @@ class Widget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = onUpdate(context, manager, intArrayOf(id))
 
     companion object {
-        fun refresh(c: Context) {
+        @Volatile private var drawnAt = 0L
+
+        /** [apart] : laisser au moins tant de minutes entre deux images. */
+        fun refresh(c: Context, apart: Int = 0) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (drawnAt > 0 && now - drawnAt < apart * 60_000L) return
             val context = c.applicationContext
             val m = AppWidgetManager.getInstance(context) ?: return
             val ids = m.getAppWidgetIds(ComponentName(context, Widget::class.java))
@@ -32,6 +37,7 @@ class Widget : AppWidgetProvider() {
         }
 
         private fun draw(context: Context, m: AppWidgetManager, ids: IntArray) {
+            drawnAt = android.os.SystemClock.elapsedRealtime()
             val home = Home.of(context)
             val speech = Speech(Home.lang(context))
             for (id in ids) {

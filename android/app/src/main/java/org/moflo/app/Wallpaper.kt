@@ -34,9 +34,10 @@ class Wallpaper : WallpaperService() {
         override fun onSurfaceDestroyed(holder: SurfaceHolder) { loop.release(); super.onSurfaceDestroyed(holder) }
 
         override fun onVisibilityChanged(visible: Boolean) {
+            if (visible) room.glanced = true
             loop.visible(visible)
             if (visible) room.saver = getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-            if (!visible) Home.of(this@Wallpaper).save()
+            if (!visible) { Home.of(this@Wallpaper).save(); Widget.refresh(this@Wallpaper, 5) }
         }
 
         override fun onTouchEvent(e: MotionEvent) {
