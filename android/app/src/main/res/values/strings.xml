@@ -180,4 +180,11 @@
     <string name="feast_grown">It speaks in full sentences. What it loves most left a mark on its forehead.</string>
     <string name="feast_bloom">Look at its room: that has changed too.</string>
     <string name="feast_ok">Well done, both of you</string>
+    <string name="facts_title">What it found out</string>
+    <string name="facts_none">Nothing yet. It learns things when it reads. It will tell you about them.</string>
+    <string name="facts_more">It still has something to tell you.</string>
+    <string name="facts_read">Read more on Wikipedia</string>
+    <string name="facts_about">Checked against Wikipedia. “Read more” opens your browser; the game itself never goes online.</string>
+    <string name="facts_nobrowser">No browser on this phone.</string>
+    <string name="hint_fact">Find what it learns in the notebook.</string>
 </resources>

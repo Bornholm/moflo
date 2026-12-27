@@ -130,11 +130,35 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         }
         l.until = l.at + minutes * MINUTE
         if (best == Activity.GARDEN) water(l.at)
+        if (best == Activity.READ) learn()
         if (!same && best in TOLD && chance("carnet") < .3) {
             val arg = if (best == Activity.STUDY && l.interests.isNotEmpty()) "STUDY:" + l.interests[(chance("sujet") * min(3, l.interests.size)).toInt()].name else best.name
             // Pas deux fois la même chose de suite dans le carnet.
             if (l.journal.lastOrNull { it.event == Event.DID }?.arg != arg) l.remember(if (best == Activity.WAIT) Event.WAITED else Event.DID, arg)
         }
+    }
+
+    /**
+     * Il lit, et retient une chose. Surtout sur ce dont vous parlez : plus un
+     * sujet revient entre vous, plus il peut en savoir. Il n'en garde que
+     * quelques-unes à raconter, pour ne pas les débiter après une absence.
+     */
+    private fun learn() {
+        val l = life
+        if (l.at - l.learntAt < 8 * HOUR || l.untold.size >= 3) return
+        val open = Facts.all.filter { it.id !in l.learnt }.groupBy { it.topic }.filterKeys { t -> l.learnt.count { Facts.of(it)?.topic == t } < 2 + l.topics[t.ordinal].toInt() }
+        val dear = open.filterKeys { it in l.interests }
+        val shelf = (if (dear.isNotEmpty() && chance("rayon") < .8) dear else open).values.toList()
+        val book = shelf.getOrNull((chance("livre") * shelf.size).toInt()) ?: return
+        l.learnt += book[(chance("page") * book.size).toInt()].id; l.learntAt = l.at
+    }
+
+    /** Une chose apprise qu'il ne t'a pas encore dite, sur ce sujet s'il y en a un. Une seule fois chacune. */
+    fun recount(topic: Topic?, now: Long): Fact? {
+        if (life.stage == Stage.BABY) return null
+        val f = life.untold.firstOrNull { topic == null || it.topic == topic } ?: return null
+        life.told += f.id; cheer(.1); life.path.practise(Talent.TALK, .3, now)
+        return f
     }
 
     /** Un rêve par nuit, décidé en s'endormant : celui qu'on voit est celui qu'il racontera. */
@@ -426,7 +450,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
             Idea.SALUTE to if (l.salute.isNotEmpty() && now - l.salutedAt > HOUR) 1.6 else .0,
             Idea.DEAR to if (l.dear < 0 && l.trust > .35) 5.0 else .0,
             Idea.DRAW to if (now - (l.box.lastOrNull { it.event == Event.DRAWING }?.at ?: 0) > 5 * HOUR && l.fatigue < .8) .5 + .9 * like(Topic.ART) + .5 * l.boredom else .0,
-            Idea.CHAT to if (l.path.shown[Talent.TALK.ordinal] > 0 || (l.path.shown[Talent.FRIENDS.ordinal] > 0 && l.friends.isNotEmpty())) 1.3 else .0,
+            Idea.CHAT to if (l.stage != Stage.BABY && l.untold.isNotEmpty()) 2.6 else if (l.path.shown[Talent.TALK.ordinal] > 0 || (l.path.shown[Talent.FRIENDS.ordinal] > 0 && l.friends.isNotEmpty())) 1.3 else .0,
             Idea.FIVE to .35 + .5 * l.trust,
             Idea.GLASS to .3 + .4 * temper.social + .3 * l.trust,
         )

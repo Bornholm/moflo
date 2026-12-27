@@ -176,7 +176,7 @@ fun Bubble(text: String, modifier: Modifier = Modifier, mine: Boolean = false) {
  * toujours la tête, même quand la bulle bute contre un bord.
  */
 @Composable
-fun HeadBubble(spot: org.moflo.gl.Spot, text: String?, modifier: Modifier = Modifier, lift: Int = 0) {
+fun HeadBubble(spot: org.moflo.gl.Spot, text: String?, modifier: Modifier = Modifier, lift: Int = 0, above: Int = 72) {
     var last by remember { mutableStateOf("") }
     if (text != null) last = text
     var x by remember { mutableFloatStateOf(spot.x) }
@@ -196,11 +196,11 @@ fun HeadBubble(spot: org.moflo.gl.Spot, text: String?, modifier: Modifier = Modi
         modifier = modifier.fillMaxSize(),
     ) { parts, limits ->
         val w = limits.maxWidth; val h = limits.maxHeight; val edge = 14.dp.roundToPx()
-        val bubble = parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = minOf(290.dp.roundToPx(), w - 2 * edge)))
+        val bubble = parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = minOf((if (last.length > 60) 380 else 290).dp.roundToPx(), w - 2 * edge)))
         val tail = parts[1].measure(androidx.compose.ui.unit.Constraints())
         layout(w, h) {
             val hx = (x * w).toInt(); val hy = (y * h).toInt() - lift - 4.dp.roundToPx()
-            val by = (hy - tail.height - bubble.height).coerceAtLeast(top + 72.dp.roundToPx())
+            val by = (hy - tail.height - bubble.height).coerceAtLeast(top + above.dp.roundToPx())
             val bx = (hx - bubble.width / 2).coerceIn(edge, w - edge - bubble.width)
             val tx = (hx - tail.width / 2).coerceIn(bx + 18.dp.roundToPx(), maxOf(bx + 18.dp.roundToPx(), bx + bubble.width - 18.dp.roundToPx() - tail.width))
             // Elle sort de la tête : tout grandit depuis la pointe.

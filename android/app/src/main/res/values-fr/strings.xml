@@ -180,4 +180,11 @@
     <string name="feast_grown">Il fait de vraies phrases. Ce qui le passionne le plus lui a laissé une marque sur le front.</string>
     <string name="feast_bloom">Regarde sa chambre : elle a changé aussi.</string>
     <string name="feast_ok">Bravo à vous deux</string>
+    <string name="facts_title">Ses découvertes</string>
+    <string name="facts_none">Rien encore. Il apprend des choses en lisant. Il te les racontera.</string>
+    <string name="facts_more">Il a encore quelque chose à te raconter.</string>
+    <string name="facts_read">En savoir plus sur Wikipédia</string>
+    <string name="facts_about">Vérifié dans Wikipédia. « En savoir plus » ouvre ton navigateur ; le jeu, lui, ne se connecte jamais.</string>
+    <string name="facts_nobrowser">Aucun navigateur sur ce téléphone.</string>
+    <string name="hint_fact">Retrouve ses découvertes dans le carnet.</string>
 </resources>

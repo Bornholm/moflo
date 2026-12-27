@@ -128,6 +128,11 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     var dream = ""
     var dreamNight = 0L
     var dreamTold = true
+    /** Ce qu'il a lu, dans l'ordre, et ce qu'il t'en a déjà raconté : voir [Facts]. */
+    val learnt = LinkedHashSet<String>()
+    val told = LinkedHashSet<String>()
+    var learntAt = 0L
+    val untold get() = learnt.filter { it !in told }.mapNotNull(Facts::of)
 
     val days get() = (at - bornAt) / DAY.toDouble()
 
@@ -184,6 +189,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("practice", named(Talent.entries, path.practice)); put("today", named(Talent.entries, path.today)); put("day", path.day); put("shown", named(Talent.entries, path.shown))
         put("calling", path.calling?.name ?: ""); put("bloom", path.bloom); put("feasts", JSONArray(path.feasts.map(::packed)))
         put("pride", pride); put("plant", plant); put("watered", wateredAt); put("solo", soloAt); put("tucked", tucked); put("dream", dream); put("dreamNight", dreamNight); put("dreamTold", dreamTold)
+        put("learnt", JSONArray(learnt)); put("told", JSONArray(told)); put("learntAt", learntAt)
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
     }.toString()
@@ -244,6 +250,8 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                     had(Talent.DRAW, box.count { it.event == Event.DRAWING } * 1.0); had(Talent.SONG, (tricks[Trick.SING.ordinal] + tricks[Trick.DANCE.ordinal]) / 2 + played[Game.ECHO.ordinal])
                     had(Talent.BALL, played[Game.PASS.ordinal] + played[Game.BOXES.ordinal]); had(Talent.TALK, topics.sum() / 2); had(Talent.FRIENDS, friends.sumOf { it.times } * 3.0)
                 }
+                for ((k, set) in listOf("learnt" to learnt, "told" to told)) o.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) set += a.getString(i) }
+                learntAt = o.optLong("learntAt")
                 pride = o.optDouble("pride", .5); plant = o.optInt("plant"); wateredAt = o.optLong("watered")
                 soloAt = o.optLong("solo", at); tucked = o.optLong("tucked"); dream = o.optString("dream"); dreamNight = o.optLong("dreamNight"); dreamTold = o.optBoolean("dreamTold", true)
             }

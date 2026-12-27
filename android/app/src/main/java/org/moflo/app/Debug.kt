@@ -52,6 +52,8 @@ object Debug {
             i.getStringExtra("dream")?.let { life.dream = it; life.dreamTold = false }; if (i.hasExtra("plant")) life.plant = i.getIntExtra("plant", 0)
             // --ez solo true : comme après cinq heures d'absence, avec de quoi dessiner seul.
             if (i.getBooleanExtra("solo", false)) { life.soloAt = 0; life.lastSeen = System.currentTimeMillis() - 5 * HOUR }
+            // --ei facts 5 : cinq choses lues, toutes racontées sauf les trois dernières, sur ses sujets.
+            if (i.hasExtra("facts")) { life.learnt.clear(); life.told.clear(); Facts.all.shuffled().sortedByDescending { it.topic in life.interests }.take(i.getIntExtra("facts", 0)).reversed().forEach { life.learnt += it.id }; life.told += life.learnt.toList().dropLast(3) }
             if (i.hasExtra("tired")) life.fatigue = i.getFloatExtra("tired", 0f).toDouble()
         }
         // --es screen BOX --es nick Zou --ez box true : des souvenirs de toutes sortes.

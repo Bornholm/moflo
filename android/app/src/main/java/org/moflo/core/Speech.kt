@@ -43,6 +43,12 @@ class Speech(private val lang: Lang) {
         return Line(text, when (say) { Say.HUNGRY -> Offer.FOOD; Say.ASK, Say.TOPIC_OLD -> Offer.TALK; Say.BRING -> Offer.PLAY; else -> Offer.NONE })
     }
 
+    /** Une chose qu'il a lue. */
+    fun fact(f: Fact, life: Life, random: Double = Math.random()): Line {
+        val open = (if (life.stage == Stage.KID) t("J’ai lu !|Écoute !", "I read this!|Listen!", "¡Lo leí!|¡Escucha!") else t("Tu savais ?|J’ai lu un truc.|C’est dans mon livre.", "Did you know?|I read something.|It’s in my book.", "¿Sabías?|Leí algo.|Está en mi libro.")).split('|')
+        return Line(open[(random * open.size).toInt().coerceIn(0, open.size - 1)] + " " + f.text(lang))
+    }
+
     /** Un tic de langage selon le caractère. */
     private fun habit(t: String, temper: String) = when (lang) {
         Lang.FR -> when (temper) { "taquin" -> "$t Hihi."; "rêveur" -> "Hmm… $t"; "gourmand" -> "$t Miam."; "timide" -> "Euh… $t"; "curieux" -> "Oh ! $t"; else -> "Pff. $t" }
