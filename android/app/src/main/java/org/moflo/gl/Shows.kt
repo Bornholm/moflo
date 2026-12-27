@@ -94,6 +94,9 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     /** Quelqu'un vient d'arriver ou de parler : elle reste près de la vitre jusque-là. */
     private var attention = .0
 
+    /** Téléphone peu puissant (fond d'écran). */
+    @Volatile var slow = false
+
     private class Meal(val food: Food, val x: Double) { var left = 1.0; var y = 1.6; var eating = false }
     private var meal: Meal? = null
 
@@ -112,7 +115,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         get() {
             val a = actor ?: return 30
             val quiet = a.asleep && time > touchUntil && !ball.live
-            return if (inApp) (if (quiet) 20 else 30) else if (quiet) 10 else if (a.idle && time > touchUntil && ball.still) 15 else 24
+            return if (inApp) (if (quiet) 20 else 30) else if (quiet) 10 else if (slow) 14 else if (a.idle && time > touchUntil && ball.still) 15 else 24
         }
 
     override fun start(gl: Gl) { toy = gl.Solid(Mesh.ball(intArrayOf(0xFF7D6B, 0xFFFAF0, 0xFF7D6B, 0xFFD166), .19)) }

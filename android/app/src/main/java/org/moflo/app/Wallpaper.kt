@@ -13,25 +13,21 @@ class Wallpaper : WallpaperService() {
 
     private inner class Behind : Engine() {
         private val room = Room(Home.of(this@Wallpaper), inApp = false)
-        private var small = false
         private lateinit var loop: Loop
 
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
-            loop = Loop(this@Wallpaper, room) { slow() }
+            // Le système interdit à un fond d'écran de changer de taille : trop lent, il bouge moins souvent.
+            room.slow = Home.of(this@Wallpaper).modest
+            loop = Loop(this@Wallpaper, room, { room.slow = true })
             loop.visible(false)
             setTouchEventsEnabled(true)
         }
 
-        private var full = 0 to 0
-        private fun slow() {
-            if (small) return
-            small = true
-            android.os.Handler(mainLooper).post { surfaceHolder.setFixedSize(full.first * 2 / 3, full.second * 2 / 3) }
-        }
+        private var full = 1 to 1
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            if (!small) full = width to height
+            full = width to height
             loop.surface(holder.surface)
         }
 
