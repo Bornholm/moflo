@@ -5,6 +5,7 @@ enum class Say {
     BIRTH, HELLO, MISSED, WAITED, MORNING, EVENING, SLEEPING, YUM, FAVORITE, YUCK, FULL, GAME, WHIM, PROUD, LOVED,
     HOW, NAME, COMFORT, JOY, LATER, GOODNIGHT, THANKS, YES, NO, SCOLDED, BYE, STAY, HELP, TOPIC_NEW, TOPIC_OLD, ASK, TRICK_NO, PRAISED, UNKNOWN, HUNGRY,
     CARRIED, HELD, DIZZY, SLIDE, GIFT, TAKEN, KEPT, BRING, GLASS, FIVE, CLAP, SALUTE, SALUTED, LEARNING, LEARNED,
+    DRAW, DRAWN, FRAMED, DEAR, NICKED, RECALL,
 }
 
 /** Une question que la créature pose, et ce qu'elle attend. */
@@ -26,8 +27,10 @@ class Speech(private val lang: Lang) {
         val free = pool.filter { it != last }.ifEmpty { pool }
         var text = free[(random * free.size).toInt().coerceIn(0, free.size - 1)]
         last = text
-        text = text.replace("{name}", life.sheet.name).replace("{topic}", topic?.let { name(it) } ?: "").let { t -> val i = t.indexOfFirst { it.isLetter() }; if (i < 0) t else t.replaceRange(i, i + 1, t[i].uppercase()) }
-        if (life.stage == Stage.GROWN && say !in GRAVE && random * 97 % 1 < .3) text = habit(text, life.sheet.temper)
+        text = text.replace("{name}", life.called).replace("{dear}", dear(life.dear.coerceAtLeast(0))).replace("{topic}", topic?.let { name(it) } ?: "").let { t -> val i = t.indexOfFirst { it.isLetter() }; if (i < 0) t else t.replaceRange(i, i + 1, t[i].uppercase()) }
+        // Le petit nom qu'il t'a donné revient de temps en temps, pas à chaque phrase.
+        if (life.dear >= 0 && say in CALLS && random * 53 % 1 < .35) text = t("${dear(life.dear)} ! $text", "${dear(life.dear)}! $text", "¡${dear(life.dear)}! $text")
+        else if (life.stage == Stage.GROWN && say !in GRAVE && random * 97 % 1 < .3) text = habit(text, life.sheet.temper)
         return Line(text, when (say) { Say.HUNGRY -> Offer.FOOD; Say.ASK, Say.TOPIC_OLD -> Offer.TALK; Say.BRING -> Offer.PLAY; else -> Offer.NONE })
     }
 
@@ -52,6 +55,8 @@ class Speech(private val lang: Lang) {
     fun name(f: Food) = foods.getValue(lang)[f.ordinal]
     fun name(g: Gift) = gifts.getValue(lang)[g.ordinal]
     fun name(z: Zone) = zones.getValue(lang)[z.ordinal]
+    /** Le petit nom qu'il te donne. */
+    fun dear(i: Int) = dears.getValue(lang)[i.coerceIn(0, Brain.DEARS - 1)]
     fun temper(t: String) = tempers.getValue(lang)[Catalog.tempers.indexOf(t)]
 
     /** Ce que fait la créature, sans son nom : widget et carnet. */
@@ -79,6 +84,9 @@ class Speech(private val lang: Lang) {
                 First.NAP -> t("S’est endormi dans ta main.", "Fell asleep in your hand.", "Se durmió en tu mano.")
                 First.SALUTE -> t("A appris votre salut secret.", "Learned your secret handshake.", "Aprendió su saludo secreto.")
             }
+            Event.DRAWING -> pick(t("A fait un dessin avec toi.", "Made a drawing with you.", "Hizo un dibujo contigo."))
+            Event.NICK -> t("Répond maintenant au nom de ${m.arg}.", "Now answers to ${m.arg}.", "Ahora responde al nombre de ${m.arg}.")
+            Event.DEAR -> dear(m.arg.toIntOrNull() ?: 0).let { t("T’a trouvé un petit nom : $it.", "Found a nickname for you: $it.", "Te encontró un apodo: $it.") }
             Event.STAGE -> if (m.arg == Stage.KID.name) t("A dit ses premiers mots.", "Said the first words.", "Dijo sus primeras palabras.") else t("A bien grandi.", "Is all grown up.", "Ya creció.")
         }
     }
@@ -88,6 +96,7 @@ class Speech(private val lang: Lang) {
     private companion object {
         /** Jamais de tic de langage ici : on ne plaisante pas avec la tristesse de quelqu'un. */
         val GRAVE = setOf(Say.COMFORT, Say.SCOLDED, Say.SLEEPING, Say.HELP, Say.NAME, Say.GOODNIGHT, Say.HELD)
+        val CALLS = setOf(Say.HELLO, Say.MISSED, Say.WAITED, Say.MORNING, Say.EVENING, Say.BYE, Say.CLAP, Say.SALUTED, Say.TAKEN, Say.JOY)
         fun row(s: String) = s.split('|')
         val topics = mapOf(
             Lang.FR to row("la musique|le sport|les jeux vidéo|les animaux|le dessin|l’espace|la cuisine|l’école|les films|les livres|la nature|la mode|la danse|la mer|la science|les copains"),
@@ -108,6 +117,12 @@ class Speech(private val lang: Lang) {
             Lang.FR to row("un caillou|une feuille|une plume|un coquillage|un bouton|un gland|une clé|une bille|une chaussette|un ressort"),
             Lang.EN to row("a pebble|a leaf|a feather|a shell|a button|an acorn|a key|a marble|a sock|a spring"),
             Lang.ES to row("una piedrita|una hoja|una pluma|una concha|un botón|una bellota|una llave|una canica|un calcetín|un resorte"),
+        )
+        // Des mots qui vont à tout le monde.
+        val dears = mapOf(
+            Lang.FR to row("Capitaine|Biscuit|Comète|Bulle|Pépite|Étincelle|Nuage|Noisette"),
+            Lang.EN to row("Captain|Biscuit|Comet|Bubble|Nugget|Sparky|Cloud|Peanut"),
+            Lang.ES to row("Capi|Galletita|Cometa|Burbuja|Pepita|Chispa|Nube|Avellana"),
         )
         val zones = mapOf(Lang.FR to row("sur la tête|sur la joue|sur le ventre|dans le dos"), Lang.EN to row("on the head|on the cheek|on the belly|on the back"), Lang.ES to row("en la cabeza|en la mejilla|en la pancita|en la espalda"))
         val tempers = mapOf(Lang.FR to row("taquin|rêveur|gourmand|timide|curieux|grognon"), Lang.EN to row("a bit of a tease|a dreamer|always hungry|shy|curious|grumpy"), Lang.ES to row("de broma fácil|de cabeza en las nubes|de buen diente|de carácter tímido|de naturaleza curiosa|de mal genio"))
@@ -177,6 +192,12 @@ class Speech(private val lang: Lang) {
                 SALUTED = Notre truc ! // Personne d’autre ne le connaît.|Parfait. Digne de nous.|C’est bien toi.
                 LEARNING = Montre ! // Montre-moi. Je retiens tout. Enfin, presque.
                 LEARNED = Je sais ! // C’est noté. Rien qu’à nous.
+                DRAW = On dessine ?|Crayon ! // J’ai trouvé un crayon. Tu commences ?|On fait un dessin à deux ? Je tiens la feuille.
+                DRAWN = Voilà !|À toi ! // Voilà. C’est beaucoup mieux.|Je sentais qu’il manquait ça.|À toi. Ne regarde pas trop le mien.
+                FRAMED = Au mur ! // On l’accroche. Les musées vont être jaloux.|Notre plus beau. Jusqu’au prochain.
+                DEAR = Toi, c’est {dear} ! // Je t’ai trouvé un petit nom : {dear}. Ça te va bien.|J’ai réfléchi. Pour moi, tu es {dear}.
+                NICKED = {name} ? Moi ! // {name} ? Ça me plaît.|{name}. Je m’entraîne à me retourner.
+                RECALL = Tu te souviens ? // Je repensais à un truc. Tu te souviens ?|J’ai rouvert notre boîte à souvenirs. Regarde.
                 """,
             ),
             Lang.EN to table(
@@ -231,6 +252,12 @@ class Speech(private val lang: Lang) {
                 SALUTED = Our thing! // Nobody else knows it.|Perfect. Worthy of us.|It really is you.
                 LEARNING = Show me! // Show me. I remember everything. Well, almost.
                 LEARNED = Got it! // Noted. Just between us.
+                DRAW = Draw?|Pencil! // I found a pencil. You start?|Shall we draw together? I’ll hold the paper.
+                DRAWN = There!|Your turn! // There. Much better.|I felt it was missing something.|Your turn. Don’t look at mine too closely.
+                FRAMED = On the wall! // Let’s hang it. Museums will be jealous.|Our best one. Until the next.
+                DEAR = You’re {dear}! // I found a nickname for you: {dear}. It suits you.|I thought about it. To me, you’re {dear}.
+                NICKED = {name}? Me! // {name}? I like it.|{name}. I’m practicing turning around.
+                RECALL = Remember? // I was thinking about something. Remember?|I opened our memory box. Look.
                 """,
             ),
             Lang.ES to table(
@@ -285,6 +312,12 @@ class Speech(private val lang: Lang) {
                 SALUTED = ¡Lo nuestro! // Nadie más lo conoce.|Perfecto. Digno de nosotros.|Sí eres tú.
                 LEARNING = ¡A ver! // Enséñame. Me acuerdo de todo. Bueno, casi.
                 LEARNED = ¡Ya sé! // Anotado. Solo entre nosotros.
+                DRAW = ¿Dibujamos?|¡Lápiz! // Encontré un lápiz. ¿Empiezas tú?|¿Hacemos un dibujo juntos? Yo sostengo la hoja.
+                DRAWN = ¡Listo!|¡Te toca! // Listo. Mucho mejor.|Sentía que faltaba esto.|Te toca. No mires mucho el mío.
+                FRAMED = ¡A la pared! // Lo colgamos. Los museos se van a poner celosos.|El más bonito. Hasta el próximo.
+                DEAR = ¡Tú eres {dear}! // Te encontré un apodo: {dear}. Te queda bien.|Lo pensé. Para mí, eres {dear}.
+                NICKED = ¿{name}? ¡Yo! // ¿{name}? Me gusta.|{name}. Estoy practicando para voltear.
+                RECALL = ¿Te acuerdas? // Pensaba en algo. ¿Te acuerdas?|Abrí nuestra caja de recuerdos. Mira.
                 """,
             ),
         )

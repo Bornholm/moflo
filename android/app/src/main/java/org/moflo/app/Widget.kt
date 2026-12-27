@@ -40,7 +40,7 @@ class Widget : AppWidgetProvider() {
                 val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).coerceIn(110, 500); val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 120).coerceIn(80, 500)
                 val v = RemoteViews(context.packageName, if (Frame.tall(w, h)) R.layout.widget_tall else R.layout.widget)
                 v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-                val now = home.ask { advance(System.currentTimeMillis()); life.sheet.name to speech.doing(life.activity) }
+                val now = home.ask { advance(System.currentTimeMillis()); life.called to speech.doing(life.activity) }
                 if (now == null) { v.setTextViewText(R.id.name, context.getString(R.string.app_name)); v.setTextViewText(R.id.doing, context.getString(R.string.egg_title)) } else {
                     // Une image trop lourde ne passe pas vers le lanceur : 2 pixels par dp suffisent.
                     Loop.picture(context, w * 2, h * 2, Room(home, inApp = false, onCard = true))?.let { v.setImageViewBitmap(R.id.picture, it) }

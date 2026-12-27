@@ -12,6 +12,8 @@ object Debug {
     var guest: Card? = null
     var game: Game? = null
     var idea: Idea? = null
+    var screen = Screen.HOME
+    var recall = false
     /** Une main robot joue aux mini-jeux. */
     var auto = false
 
@@ -40,6 +42,18 @@ object Debug {
         i.getStringExtra("salute")?.let { s -> home.tell { life.salute = s.split(',').map(Stroke::valueOf) } }
         i.getStringExtra("found")?.let { s -> home.tell { s.split(',').forEach { life.treasures[Gift.valueOf(it).ordinal] = 1.0 } } }
         i.getStringExtra("idea")?.let { idea = Idea.valueOf(it) }
+        // --es screen BOX --es nick Zou --ez box true : des souvenirs de toutes sortes.
+        recall = i.getBooleanExtra("recall", false)
+        i.getStringExtra("screen")?.let { screen = Screen.valueOf(it) }
+        i.getStringExtra("nick")?.let { n -> home.tell { nickname(n, System.currentTimeMillis()) } }
+        if (i.getBooleanExtra("box", false)) home.tell {
+            val now = System.currentTimeMillis(); val pal = Card(seed("pistache"), 90, setOf(Trick.WAVE), listOf(Topic.SPACE), setOf(Accessory.HAT))
+            life.friends += Friend(pal, now - 6 * DAY, now - 6 * DAY, 1); life.box.clear()
+            fun add(d: Int, e: Event, a: String, age: Double, vararg w: Accessory) { life.box += Souvenir(now - d * DAY, e, a, age, w.toSet()) }
+            add(20, Event.BORN, "", .0); add(19, Event.FIRST, "HAND", .05); add(18, Event.FIRST, "NAP", .08); add(16, Event.GIFT, "KEY", .14); add(14, Event.STAGE, "KID", .22)
+            add(12, Event.TRICK, "SPIN", .3); add(9, Event.FIRST, "SALUTE", .45, Accessory.SCARF); add(8, Event.RECORD, "PASS:12", .5, Accessory.SCARF); add(6, Event.MET, pal.sheet.name, .6, Accessory.SCARF); add(3, Event.DEAR, "2", .7)
+            if (life.salute.isEmpty()) life.salute = listOf(Stroke.TAP, Stroke.TAP, Stroke.UP)
+        }
         if (i.hasExtra("auto")) auto = i.getBooleanExtra("auto", false)
         i.getStringExtra("game")?.let { game = Game.valueOf(it) }
         i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(seed(it), 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }

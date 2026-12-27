@@ -24,6 +24,8 @@ enum class Clip(val seconds: Double) {
         /** L'instant de l'impact, en part de la durée. */
         const val CONTACT = .52
         fun of(t: Trick) = valueOf(t.name)
+        /** Sa façon de refaire chaque geste du salut. */
+        fun of(s: Stroke) = when (s) { Stroke.TAP -> NOD; Stroke.LEFT -> TILT; Stroke.RIGHT -> WAVE; Stroke.UP -> JUMP; Stroke.DOWN -> STRETCH }
         fun of(a: Act) = when (a) { Act.ARRIVE, Act.NAP -> null; Act.SHARE -> NOD; else -> valueOf(a.name) }
     }
 }

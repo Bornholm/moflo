@@ -273,6 +273,33 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     /** Pas maintenant : il le garde, et le proposera plus tard. */
     fun keep(now: Long) { life.gaveAt = now - FIND + 40 * MINUTE }
 
+    /** Tu lui donnes un surnom ; vide, il reprend son nom. Vrai s'il a changé. */
+    fun nickname(text: String, now: Long): Boolean {
+        val n = text.filter { it.isLetterOrDigit() || it in " -'’" }.trim().take(NICK).trim().let { if (it.equals(life.sheet.name, true)) "" else it }
+        if (n == life.nick) return false
+        life.nick = n
+        if (n.isNotEmpty()) { life.trust(.03); life.remember(Event.NICK, n, now) }
+        return true
+    }
+
+    /** Il te trouve un petit nom, d'après ce que vous aimez tous les deux. [again] : un autre. */
+    fun baptize(now: Long, again: Boolean = false) {
+        val l = life
+        l.dear = if (again && l.dear >= 0) (l.dear + 1) % DEARS else DEAR[l.interests.firstOrNull()] ?: Rng("${l.sheet.seed}/petit nom").int(DEARS)
+        if (!again) { l.trust(.03); l.moments++ }
+        l.remember(Event.DEAR, "${l.dear}", now)
+    }
+
+    /** Un dessin de plus, gardé et accroché. */
+    fun drew(id: Long, now: Long) {
+        life.trust(.03); life.moments++; life.boredom *= .4; life.longing *= .7
+        life.topics[Topic.ART.ordinal] = min(20.0, life.topics[Topic.ART.ordinal] + .5)
+        life.hang(id); life.remember(Event.DRAWING, "$id", now)
+    }
+
+    /** Un vieux souvenir dont il aurait envie de reparler. */
+    fun recall(now: Long, random: Double): Souvenir? = life.box.filter { now - it.at > 2 * DAY }.let { old -> old.getOrNull((random * old.size).toInt()) }
+
     fun invent(salute: List<Stroke>, now: Long) { life.salute = salute; life.salutedAt = now; life.trust(.04); life.moments += 2; life.first(First.SALUTE, now) }
 
     fun saluted(now: Long) {
@@ -291,6 +318,8 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
             Idea.BOWL to if (l.hunger > .5) 2 * l.hunger * (.6 + temper.greedy) else .0,
             Idea.BALL to if (l.boredom > .3 && l.fatigue < .8) 1.6 * l.boredom * (.6 + temper.playful) else .0,
             Idea.SALUTE to if (l.salute.isNotEmpty() && now - l.salutedAt > HOUR) 1.6 else .0,
+            Idea.DEAR to if (l.dear < 0 && l.trust > .35) 5.0 else .0,
+            Idea.DRAW to if (now - (l.box.lastOrNull { it.event == Event.DRAWING }?.at ?: 0) > 5 * HOUR && l.fatigue < .8) .5 + .9 * like(Topic.ART) + .5 * l.boredom else .0,
             Idea.FIVE to .35 + .5 * l.trust,
             Idea.GLASS to .3 + .4 * temper.social + .3 * l.trust,
         )
@@ -353,6 +382,11 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         const val PRAISE = 8_000L
         /** Le temps qu'il lui faut pour dénicher un cadeau. */
         const val FIND = 3 * HOUR
+        /** Longueur d'un surnom. */
+        const val NICK = 12
+        /** Combien de petits noms il connaît : voir [Speech]. */
+        const val DEARS = 8
+        private val DEAR = mapOf(Topic.SPORT to 0, Topic.GAMES to 0, Topic.FOOD to 1, Topic.SPACE to 2, Topic.SEA to 3, Topic.STYLE to 4, Topic.MUSIC to 5, Topic.SCIENCE to 5, Topic.BOOKS to 6, Topic.NATURE to 7)
         private val RULE_NAMES = Activity.entries.associateWith { if (it == Activity.DANCE) "dance_act" else it.name.lowercase() }
         private val FUN = setOf(Activity.BALL, Activity.DANCE, Activity.STUDY, Activity.DRAW, Activity.SING)
         private val TOLD = setOf(Activity.WINDOW, Activity.SING, Activity.DANCE, Activity.BALL, Activity.STUDY, Activity.WAIT, Activity.DRAW, Activity.DOZE)

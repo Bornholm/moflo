@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -103,7 +104,8 @@ fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modif
     val veil by androidx.compose.animation.core.animateFloatAsState(if (veiled) 1f else 0f, androidx.compose.animation.core.tween(if (veiled) 0 else 260), label = "voile")
     Box(modifier) {
     AndroidView(
-        modifier = Modifier.fillMaxSize(),
+        // Android 7 : sans découpe, la surface efface tout ce qui est peint avant elle.
+        modifier = Modifier.fillMaxSize().clipToBounds(),
         factory = {
             view.apply {
                 if (home.modest) addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob -> if (r - l != orr - ol || b - t != ob - ot) shrink() }

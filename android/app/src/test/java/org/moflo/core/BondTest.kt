@@ -93,7 +93,7 @@ class BondTest {
     fun `ses idees suivent ses besoins, et rien quand il dort`() {
         val b = born(); b.life.activity = Activity.WANDER; b.life.gaveAt = T
         fun draw(): Map<Idea?, Int> = List(1000) { b.idea(T, it / 1000.0) }.groupingBy { it }.eachCount()
-        b.life.hunger = .1; b.life.boredom = .1; assertEquals(setOf<Idea?>(Idea.FIVE, Idea.GLASS), draw().keys)
+        b.life.hunger = .1; b.life.boredom = .1; assertEquals(setOf<Idea?>(Idea.DRAW, Idea.FIVE, Idea.GLASS), draw().keys)
         b.life.hunger = .8; b.life.boredom = .8; assertTrue(draw().keys.containsAll(listOf(Idea.BOWL, Idea.BALL)))
         assertTrue(b.idea(T + 4 * HOUR, .1) == Idea.GIFT)
         b.life.salute = listOf(Stroke.TAP); assertTrue(b.idea(T, .0) != null && draw().containsKey(Idea.SALUTE))

@@ -64,6 +64,22 @@ class Home private constructor(private val context: Context) {
 
     fun save() { ask { life.toJson() }?.let { prefs.edit().putString("life", it).apply() } }
 
+    // ---- Les dessins : un fichier chacun, la vie n'en garde que la date ----
+
+    private val album = java.io.File(context.filesDir, "dessins")
+    private val sheets = android.util.LruCache<Long, org.moflo.core.Drawing>(4)
+
+    fun drawing(id: Long): org.moflo.core.Drawing? = sheets.get(id) ?: try {
+        org.moflo.core.Drawing.fromJson(java.io.File(album, "$id.json").readText()).also { sheets.put(id, it) }
+    } catch (e: Exception) { Log.w("moflo", "dessin $id illisible", e); null }
+
+    /** Garde le dessin et l'accroche. Faux si le téléphone n'a plus de place. */
+    fun keep(d: org.moflo.core.Drawing, id: Long = System.currentTimeMillis()): Boolean {
+        try { album.mkdirs(); java.io.File(album, "$id.json").writeText(d.toJson()) } catch (e: java.io.IOException) { Log.w("moflo", "dessin non gardé", e); return false }
+        sheets.put(id, d); tell { drew(id, id) }
+        return true
+    }
+
     var sound: Boolean
         get() = prefs.getBoolean("sound", true)
         set(v) = prefs.edit().putBoolean("sound", v).apply()

@@ -21,12 +21,18 @@ enum class Zone { HEAD, CHEEK, BELLY, BACK }
 enum class Stage { BABY, KID, GROWN }
 
 /** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
-enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST }
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR }
 
 /** Ce qui n'arrive qu'une première fois, et qu'on n'oublie pas. */
 enum class First { HAND, NAP, SALUTE }
 
 data class Memory(val at: Long, val event: Event, val arg: String)
+
+/** Un moment gardé dans la boîte, avec ce qu'il était alors : son âge, ce qu'il portait. */
+data class Souvenir(val at: Long, val event: Event, val arg: String, val age: Double, val worn: Set<Accessory>) {
+    /** Deux souvenirs de même clé n'en font qu'un. */
+    val key get() = when (event) { Event.RECORD -> "RECORD:" + arg.substringBefore(':'); Event.NICK, Event.DEAR -> event.name; else -> "$event:$arg" }
+}
 
 data class Friend(val card: Card, val firstAt: Long, val lastAt: Long, val times: Int)
 
@@ -90,6 +96,15 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     var salute: List<Stroke> = emptyList()
     var salutedAt = 0L
     val firsts = LinkedHashSet<First>()
+    /** Le nom que tu lui donnes, sinon son nom de naissance. Reste sur ce téléphone. */
+    var nick = ""
+    val called get() = nick.ifEmpty { sheet.name }
+    /** Le petit nom qu'il t'a trouvé, par son rang ; -1 tant qu'il cherche. */
+    var dear = -1
+    /** Les dessins accrochés au mur, le plus récent en dernier. */
+    val hung = ArrayList<Long>()
+    /** Les grands moments, qu'on peut rejouer. */
+    val box = ArrayList<Souvenir>()
     val journal = ArrayList<Memory>()
     val friends = ArrayList<Friend>()
     var stageSeen = Stage.BABY
@@ -99,7 +114,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     /** De 0 à 1. Les jours seuls ne suffisent pas, les moments seuls non plus. */
     val age: Double get() = minOf(1.0, .5 * minOf(1.0, days / 14) + .5 * minOf(1.0, moments / 160.0), .15 + days / 6)
     val stage get() = when { age < .22 -> Stage.BABY; age < .62 -> Stage.KID; else -> Stage.GROWN }
-    val growth get() = Growth((age / .8).coerceAtMost(1.0))
+    val growth get() = grown(age)
 
     fun knows(t: Trick) = tricks[t.ordinal] >= LEARNED
     val known get() = Trick.entries.filter(::knows)
@@ -116,8 +131,18 @@ class Life(val sheet: Sheet, val bornAt: Long) {
 
     fun remember(event: Event, arg: String = "", time: Long = at) {
         journal.add(Memory(time, event, arg))
+        if (event in KEPT) keep(Souvenir(time, event, arg, age, worn.toSet()))
         while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID || it.event == Event.WAITED || it.event == Event.GIFT }.coerceAtLeast(0))
     }
+
+    private fun keep(s: Souvenir) {
+        // Une première fois reste la première ; un record ou un surnom remplace l'ancien.
+        val i = box.indexOfFirst { it.key == s.key }
+        if (i >= 0) { if (s.event != Event.RECORD && s.event != Event.NICK && s.event != Event.DEAR) return; box.removeAt(i) }
+        box += s
+    }
+
+    fun hang(id: Long) { hung.remove(id); hung += id; while (hung.size > 2) hung.removeAt(0) }
 
     fun toJson(): String = JSONObject().apply {
         put("v", 1); put("sheet", Sheet.VERSION); put("seed", sheet.seed); put("born", bornAt); put("at", at)
@@ -130,12 +155,16 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("trust", trust); put("treasures", named(Gift.entries, treasures)); put("gave", gaveAt)
         put("salute", JSONArray(salute.map { it.name })); put("saluted", salutedAt); put("firsts", JSONArray(firsts.map { it.name }))
         put("worn", JSONArray(worn.map { it.name }))
+        put("nick", nick); put("dear", dear); put("hung", JSONArray(hung))
+        put("box", JSONArray(box.map { JSONArray(listOf(it.at, it.event.name, it.arg, it.age, it.worn.joinToString(" ") { w -> w.name })) }))
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
     }.toString()
 
     companion object {
         const val LEARNED = 3.0
+        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR)
+        fun grown(age: Double) = Growth((age / .8).coerceAtMost(1.0))
 
         // Par nom, pas par rang : une valeur ajoutée plus tard ne décale rien.
         private fun named(keys: List<Enum<*>>, a: DoubleArray) = JSONObject().apply { keys.forEach { if (a[it.ordinal] != .0) put(it.name, a[it.ordinal]) } }
@@ -163,6 +192,16 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 o.optJSONArray("firsts")?.let { a -> for (i in 0 until a.length()) of<First>(a.getString(i))?.let(firsts::add) }
                 o.optJSONArray("worn")?.let { a -> for (i in 0 until a.length()) of<Accessory>(a.getString(i))?.let(worn::add) }
                 o.optJSONArray("journal")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> of<Event>(m.getString(1))?.let { e -> journal.add(Memory(m.getLong(0), e, m.getString(2))) } } }
+                nick = o.optString("nick"); dear = o.optInt("dear", -1)
+                o.optJSONArray("hung")?.let { a -> for (i in 0 until a.length()) hung += a.getLong(i) }
+                val kept = o.optJSONArray("box")
+                if (kept != null) for (i in 0 until kept.length()) kept.getJSONArray(i).let { m ->
+                    of<Event>(m.getString(1))?.let { e -> box += Souvenir(m.getLong(0), e, m.getString(2), m.getDouble(3), m.getString(4).split(' ').mapNotNull { of<Accessory>(it) }.toSet()) }
+                } else {
+                    // Une vie d'avant la boîte : le carnet la remplit, l'âge d'alors est estimé.
+                    if (journal.none { it.event == Event.BORN }) keep(Souvenir(bornAt, Event.BORN, "", .0, emptySet()))
+                    for (m in journal) if (m.event in KEPT) keep(Souvenir(m.at, m.event, m.arg, age * ((m.at - bornAt).toDouble() / (at - bornAt).coerceAtLeast(1)).coerceIn(.0, 1.0), emptySet()))
+                }
                 o.optJSONArray("friends")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> Card.decode(m.getString(0))?.let { c -> friends.add(Friend(c, m.getLong(1), m.getLong(2), m.getInt(3))) } } }
             }
         }

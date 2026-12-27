@@ -69,12 +69,14 @@ private val gifts = listOf(Triple(Accessory.SCARF, 15, R.string.scarf), Triple(A
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BookScreen(home: Home, back: () -> Unit) {
+fun BookScreen(home: Home, open: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val speech = remember { Speech(Home.lang(context)) }
     var worn by remember { mutableStateOf(home.ask { life.worn.toSet() } ?: emptySet()) }
     var mix by remember { mutableStateOf<Friend?>(null) }
     var care by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    var names by remember { mutableStateOf(home.ask { life.called to life.dear }!!) }
     class View(val life: Life, val card: Card, val hour: Int?, val zone: Zone?, val food: Food?, val known: List<Trick>, val topics: List<Topic>, val journal: List<Memory>, val friends: List<Friend>, val days: Int, val moments: Int)
     val v = remember(worn) { home.ask { View(life, Card.of(life), usualHour(), favoriteZone(), favoriteFood, life.known, life.interests, life.journal.takeLast(7).reversed(), life.friends.sortedByDescending { it.lastAt }, life.days.toInt(), life.moments) } } ?: return
     val sheet = v.life.sheet
@@ -83,12 +85,19 @@ fun BookScreen(home: Home, back: () -> Unit) {
             Portrait(v.card, 176.dp, sheet.name, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp), Look.HAPPY)
             Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 180.dp, bottom = 18.dp).heightIn(min = 170.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RoundIcon(R.drawable.ic_back, stringResource(R.string.back), size = 48.dp, onClick = back)
-                Text(sheet.name, style = MaterialTheme.typography.headlineLarge)
+                Text(names.first, style = MaterialTheme.typography.headlineLarge)
+                if (names.first != sheet.name) Text(stringResource(R.string.born_as, sheet.name), style = MaterialTheme.typography.bodySmall)
                 val age = if (v.days < 1) stringResource(R.string.born_today) else pluralStringResource(R.plurals.age, v.days, v.days)
                 Text(stringResource(R.string.temper, age, speech.temper(sheet.temper)), style = MaterialTheme.typography.bodyMedium)
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            BigButton(stringResource(R.string.box_open), color = Coral, ink = Ink, onClick = open)
+            Section(R.string.names) {
+                Named(stringResource(R.string.nick_yours, names.first), stringResource(R.string.nick_change)) { naming = true }
+                if (names.second >= 0) Named(stringResource(R.string.dear_mine, speech.dear(names.second)), stringResource(R.string.dear_change)) { home.tell { baptize(System.currentTimeMillis(), true) }; names = home.ask { life.called to life.dear }!! }
+                else Text(stringResource(R.string.dear_none), style = MaterialTheme.typography.bodyMedium)
+            }
             Section(R.string.lately) {
                 for (m in v.journal) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val flags = if (DateUtils.isToday(m.at)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME
@@ -145,6 +154,7 @@ fun BookScreen(home: Home, back: () -> Unit) {
     }
     mix?.let { MixDialog(v.card, it.card) { mix = null } }
     if (care) CareDialog(false) { care = false }
+    if (naming) NickDialog(home) { naming = false; names = home.ask { life.called to life.dear }!! }
 }
 
 private fun wallpaper(context: Context) {
@@ -152,6 +162,12 @@ private fun wallpaper(context: Context) {
     try { context.startActivity(direct) } catch (_: ActivityNotFoundException) {
         try { context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) } catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.wallpaper_missing, Toast.LENGTH_LONG).show() }
     }
+}
+
+@Composable
+private fun Named(text: String, change: String, onClick: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    TextButton(onClick) { Text(change, style = MaterialTheme.typography.labelLarge) }
 }
 
 @Composable

@@ -39,6 +39,8 @@ sealed interface Cue {
     data object Kept : Cue
     /** On touche sa gamelle : il faut choisir un goûter. */
     data object Feed : Cue
+    /** On prend le crayon qu'il apporte. */
+    data object Draw : Cue
     data object Lifted : Cue
     data class Snug(val first: Boolean) : Cue
     data class Dozed(val first: Boolean) : Cue
@@ -179,8 +181,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     private fun refresh(gl: Gl) {
         val now = System.currentTimeMillis()
-        data class View(val sheet: Sheet, val activity: Activity, val mood: Double, val fatigue: Double, val growth: Growth, val stage: Stage, val worn: Set<Accessory>, val topics: List<Topic>, val night: Boolean, val trust: Double, val salute: List<Stroke>, val found: List<Gift>)
-        val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now), life.trust, life.salute, life.found) } ?: return
+        data class View(val sheet: Sheet, val activity: Activity, val mood: Double, val fatigue: Double, val growth: Growth, val stage: Stage, val worn: Set<Accessory>, val topics: List<Topic>, val night: Boolean, val trust: Double, val salute: List<Stroke>, val found: List<Gift>, val hung: List<Long>)
+        val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now), life.trust, life.salute, life.found, life.hung.toList()) } ?: return
         val emblem = v.topics.firstOrNull().takeIf { v.stage == Stage.GROWN }
         val want = listOf(v.sheet.seed, (v.growth.age * 40).toInt(), v.worn, emblem)
         if (want != key) { body?.free(); body = gl.Body(v.sheet, v.growth, v.worn, emblem); key = want; rally = null }
@@ -193,8 +195,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val hour = Clock.LOCAL.hour(now)
         night = if (v.night) 1.0 else if (hour in 18.5..24.0) .35 else .0
         // Le décor ne se repeint que lorsqu'il change vraiment.
-        val scene = listOf((hour * 6).toInt(), v.topics.take(7), v.found, frame.w, frame.h)
-        if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics, v.found)); decor = scene }
+        val scene = listOf((hour * 6).toInt(), v.topics.take(7), v.found, v.hung, frame.w, frame.h)
+        if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics, v.found, v.hung.mapNotNull(home::drawing))); decor = scene }
     }
 
     /** Première image : déjà à sa place, comme si elle vivait là avant qu'on regarde. */
@@ -522,7 +524,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             return true
         }
         attention = max(attention, time + 4)
-        val fetch = i == Idea.GIFT || i == Idea.BALL || i == Idea.BOWL
+        val fetch = i == Idea.GIFT || i == Idea.BALL || i == Idea.BOWL || i == Idea.DRAW
         when (step) {
             0 -> if (fetch) {
                 // Elle file hors de la chambre et revient avec quelque chose dans la bouche.
@@ -534,7 +536,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                 a.facing = -.2
                 if (!a.moving) {
                     step = 2; a.reach = 1.05; propX = a.pose.x + side * .62; tell(Cue.Wants(i))
-                    until = time + when (i) { Idea.GIFT -> 26.0; Idea.BALL, Idea.BOWL -> 20.0; Idea.SALUTE -> 14.0; else -> 9.0 }
+                    until = time + when (i) { Idea.GIFT -> 26.0; Idea.BALL, Idea.BOWL, Idea.DRAW -> 20.0; Idea.SALUTE -> 14.0; else -> 9.0 }
                     when (i) {
                         Idea.GIFT -> { a.play(Clip.NOD); tell(Cue.Heard(Noise.POP)) }
                         Idea.BALL -> { ball.x = propX; ball.depth = .0; ball.y = .5; ball.toss(.0, .0, .0); a.play(Clip.JUMP) }
@@ -542,6 +544,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                         Idea.GLASS -> { a.play(Clip.KNOCK); a.play(Clip.TILT) }
                         Idea.FIVE -> {}
                         Idea.SALUTE -> a.play(Clip.WAVE)
+                        Idea.DRAW -> { a.play(Clip.SCRIBBLE); tell(Cue.Heard(Noise.POP)) }
+                        Idea.DEAR -> { a.play(Clip.CUDDLE); puffs(a, Puff.HEART, 3) }
                     }
                 }
             }
@@ -565,9 +569,9 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     /** L'objet qu'elle porte ou qu'elle a posé. */
     private fun prop(gl: Gl, a: Actor, b: Gl.Body, dt: Double) {
         val i = idea ?: return
-        if (step == 0 || i == Idea.GLASS || i == Idea.FIVE || i == Idea.SALUTE) return
+        if (step == 0 || i == Idea.GLASS || i == Idea.FIVE || i == Idea.SALUTE || i == Idea.DEAR) return
         val s = frame.unit * frame.scale(a.pose.depth)
-        val cell = if (i == Idea.GIFT) Decor.cell(gift) else Decor.BOWL
+        val cell = if (i == Idea.GIFT) Decor.cell(gift) else if (i == Idea.DRAW) Decor.PENCIL else Decor.BOWL
         if (step == 1) {
             val x = frame.x(a.pose.x) + s * b.growth.size.toFloat() * .72f * sin(a.pose.yaw).toFloat(); val y = frame.ground(a.pose.depth) - s * (b.height * .46f + a.pose.lift.toFloat())
             if (i == Idea.BALL) toy?.draw(x, y, s, night.toFloat(), 0f, 20f) else gl.sprite(cell, x, y, s * .5f)
@@ -592,6 +596,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             Idea.FIVE -> { if (!onIt) return false; a.paw = false; idea = null; home.tell { met() }; a.now(Clip.JUMP); puffs(a, Puff.STAR, 5); tell(Cue.Clap) }
             Idea.GLASS -> { if (!onIt) return false; idea = null; home.tell { met() }; a.now(Clip.STARTLE); a.play(Clip.LAUGH); puffs(a, Puff.HEART, 3); tell(Cue.Boop) }
             Idea.BALL -> { if (hypot(x - frame.x(ball.x), y - frame.ground(ball.depth)) < frame.unit * .6) idea = null; return false }
+            Idea.DRAW -> { if (!onProp) return false; idea = null; tell(Cue.Draw) }
+            Idea.DEAR -> { if (!onIt) return false; idea = null; home.tell { met() }; a.now(Clip.CUDDLE); puffs(a, Puff.HEART, 4); tell(Cue.Boop) }
             Idea.SALUTE -> return false
         }
         ideaAt = time + between(20.0, 40.0)
@@ -616,7 +622,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (a.clip != null) return true
         val s = echo.removeFirstOrNull()
         if (s == null) { echoed = false; a.play(Clip.JUMP); puffs(a, Puff.HEART, 4); return true }
-        a.brief(when (s) { Stroke.TAP -> Clip.NOD; Stroke.LEFT -> Clip.TILT; Stroke.RIGHT -> Clip.WAVE; Stroke.UP -> Clip.JUMP; Stroke.DOWN -> Clip.STRETCH })
+        a.brief(Clip.of(s))
         tell(Cue.Stroked(s, 0))
         return true
     }

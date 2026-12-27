@@ -5,10 +5,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import org.moflo.core.Drawing
 import org.moflo.core.Food
 import org.moflo.core.Gift
 import org.moflo.core.Puff
 import org.moflo.core.Topic
+import org.moflo.core.Trace
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -77,7 +79,7 @@ object Decor {
 
     private fun canvas(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).let { it to Pen(Canvas(it)) }
 
-    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList()): Bitmap {
+    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList()): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
         val l = Light(hour)
         val rug = f.unit / 111f
@@ -109,8 +111,17 @@ object Decor {
         treasures.takeLast(5).forEachIndexed { i, g -> d.c.save(); d.c.translate(x(202f + i * 31f), y(229f)); d.c.scale(30 * u / 100, 30 * u / 100); gift(d.c, g); d.c.restore() }
 
         d.box(x(26f), y(250f), x(166f), y(260f), l.shade(SUN), 3 * u)
+        // Vos dessins : le dernier au-dessus de l'étagère, bien en vue ; l'autre sous la fenêtre.
+        drawings.takeLast(2).reversed().forEachIndexed { i, art ->
+            val left = if (i == 0) 36f else 262f; val high = if (i == 0) 102f else 290f; val turn = if (i == 0) -3f else 2.5f
+            d.c.save(); d.c.translate(x(left), y(high)); d.c.scale(u, u); d.c.rotate(turn, 56f, 42f)
+            d.box(-4f, -4f, 112f, 85f, l.shade(CREAM), 2f)
+            d.c.save(); d.c.scale(.108f, .108f); for (t in art.traces) trace(d.c, t, l::shade); d.c.restore()
+            d.disc(54f, 0f, 4.5f, l.shade(CORAL)); d.c.restore()
+        }
         // Les objets arrivent avec les sujets dont on lui parle : une chambre vide au début, à son image ensuite.
-        val slots = listOf(Triple(30f, 200f, 46f), Triple(76f, 200f, 46f), Triple(120f, 200f, 46f), Triple(40f, 124f, 52f), Triple(106f, 124f, 52f), Triple(6f, 478f, 66f), Triple(316f, 478f, 66f))
+        val frames = if (drawings.isEmpty()) 124f else 292f
+        val slots = listOf(Triple(30f, 200f, 46f), Triple(76f, 200f, 46f), Triple(120f, 200f, 46f), Triple(30f, frames, 52f), Triple(96f, frames, 52f), Triple(6f, 478f, 66f), Triple(316f, 478f, 66f))
         topics.take(slots.size).forEachIndexed { i, t ->
             val (sx, sy, size) = slots[i]
             if (i in 3..4) d.box(x(sx - 5), y(sy - 5), x(sx + size + 5), y(sy + size + 5), l.shade(CREAM), 4 * u)
@@ -121,6 +132,31 @@ object Decor {
         val gy = f.ground(.32)
         d.disc(cx, gy + 6 * rug, 172 * rug, l.rug, 50 * rug); d.disc(cx, gy + 4 * rug, 138 * rug, l.rugIn, 37 * rug)
         return bmp
+    }
+
+    /** Le coin dessin : la chambre sans ses meubles, pour ne pas distraire de la feuille. */
+    fun corner(f: Frame, hour: Double): Bitmap {
+        val (bmp, d) = canvas(f.w, f.h); val l = Light(hour); val u = f.unit / 111f; val w = f.w.toFloat(); val base = f.h * .632f
+        d.box(0f, 0f, w, base, l.wall); d.box(0f, base, w, f.h.toFloat(), l.floor); d.box(0f, base - 9 * u, w, base + 3 * u, l.shade(CREAM))
+        d.disc(f.x(.0), f.ground(.32) + 6 * u, 172 * u, l.rug, 50 * u); d.disc(f.x(.0), f.ground(.32) + 4 * u, 138 * u, l.rugIn, 37 * u)
+        return bmp
+    }
+
+    /** Un trait de crayon, adouci, sur une feuille de 1000 sur 750. */
+    fun trace(c: Canvas, t: Trace, shade: (Int) -> Int = { it }) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = t.width.toFloat(); color = solid(shade(t.color)) }
+        if (t.size == 0) return
+        if (t.dot) { p.style = Paint.Style.FILL; c.drawCircle(t.x(0).toFloat(), t.y(0).toFloat(), t.width / 2f, p); return }
+        c.drawPath(Path().apply {
+            moveTo(t.x(0).toFloat(), t.y(0).toFloat())
+            for (i in 1 until t.size) quadTo(t.x(i - 1).toFloat(), t.y(i - 1).toFloat(), (t.x(i - 1) + t.x(i)) / 2f, (t.y(i - 1) + t.y(i)) / 2f)
+            lineTo(t.x(t.size - 1).toFloat(), t.y(t.size - 1).toFloat())
+        }, p)
+    }
+
+    /** La feuille entière. */
+    fun sheet(d: Drawing, w: Int): Bitmap = Bitmap.createBitmap(w, w * Drawing.H / Drawing.W, Bitmap.Config.ARGB_8888).also { b ->
+        b.eraseColor(solid(0xFFFFFF)); val c = Canvas(b); c.scale(w / 1000f, w / 1000f); d.traces.forEach { trace(c, it) }
     }
 
     /** L'objet d'un sujet, dans un carré de 100, posé sur sa base. */
@@ -186,13 +222,14 @@ object Decor {
         return bmp
     }
 
-    // ---- Vignettes : bouffées d'humeur puis goûters, 5 colonnes de 5 ----
+    // ---- Vignettes : bouffées d'humeur puis goûters et trouvailles, 6 colonnes de 6 ----
 
-    const val GRID = 5
+    const val GRID = 6
     fun cell(p: Puff) = p.ordinal
     fun cell(f: Food) = 8 + f.ordinal
     const val BOWL = 14
     fun cell(g: Gift) = 15 + g.ordinal
+    const val PENCIL = 25
 
     fun sprites(size: Int): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -201,6 +238,7 @@ object Decor {
         for (p in Puff.entries) at(cell(p)) { puff(c, p) }
         for (f in Food.entries) at(cell(f)) { food(c, f) }
         at(BOWL) { val d = Pen(c); d.poly(0xFF7D6B, 10f, 50f, 90f, 50f, 78f, 90f, 22f, 90f); d.poly(0xE8576B, 60f, 50f, 90f, 50f, 78f, 90f, 58f, 90f); d.disc(50f, 50f, 40f, CREAM, 11f); d.disc(50f, 51f, 32f, 0xC9B59A, 7f) }
+        at(PENCIL) { val d = Pen(c); d.poly(SUN, 24f, 62f, 70f, 10f, 88f, 26f, 42f, 78f); d.poly(0xE5B53F, 33f, 70f, 79f, 18f, 88f, 26f, 42f, 78f); d.poly(0xFFE3C4, 24f, 62f, 42f, 78f, 12f, 92f); d.poly(INK, 17f, 80f, 24f, 87f, 12f, 92f); d.poly(CORAL, 70f, 10f, 78f, 2f, 96f, 18f, 88f, 26f) }
         for (g in Gift.entries) at(cell(g)) { gift(c, g) }
         return bmp
     }
