@@ -21,7 +21,10 @@ enum class Zone { HEAD, CHEEK, BELLY, BACK }
 enum class Stage { BABY, KID, GROWN }
 
 /** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
-enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD }
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST }
+
+/** Ce qui n'arrive qu'une première fois, et qu'on n'oublie pas. */
+enum class First { HAND, NAP, SALUTE }
 
 data class Memory(val at: Long, val event: Event, val arg: String)
 
@@ -76,6 +79,17 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     val best = DoubleArray(Game.entries.size)
     val played = DoubleArray(Game.entries.size)
     val worn = LinkedHashSet<Accessory>()
+
+    /** La confiance, de 0 à 1. Elle ne fait que grandir : ni l'absence ni une maladresse ne l'entament. */
+    var trust = .06
+    /** Ce qu'il t'a rapporté, et combien de fois. */
+    val treasures = DoubleArray(Gift.entries.size)
+    /** Son dernier cadeau ; à la naissance, il en trouve un presque tout de suite. */
+    var gaveAt = bornAt - Brain.FIND + 2 * MINUTE
+    /** Votre salut secret, et la dernière fois que vous l'avez fait. */
+    var salute: List<Stroke> = emptyList()
+    var salutedAt = 0L
+    val firsts = LinkedHashSet<First>()
     val journal = ArrayList<Memory>()
     val friends = ArrayList<Friend>()
     var stageSeen = Stage.BABY
@@ -91,9 +105,18 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     val known get() = Trick.entries.filter(::knows)
     val interests get() = Topic.entries.filter { topics[it.ordinal] >= 1 }.sortedByDescending { topics[it.ordinal] }
 
+    /** Les confidences s'ajoutent de moins en moins vite : elle approche de 1 sans l'atteindre. */
+    fun trust(more: Double) { trust += (1 - trust) * more }
+
+    /** Vrai la première fois. */
+    fun first(f: First, time: Long): Boolean = firsts.add(f).also { if (it) remember(Event.FIRST, f.name, time) }
+
+    /** Ses trouvailles, de la première à la dernière du catalogue. */
+    val found get() = Gift.entries.filter { treasures[it.ordinal] > 0 }
+
     fun remember(event: Event, arg: String = "", time: Long = at) {
         journal.add(Memory(time, event, arg))
-        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID }.coerceAtLeast(0))
+        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID || it.event == Event.WAITED || it.event == Event.GIFT }.coerceAtLeast(0))
     }
 
     fun toJson(): String = JSONObject().apply {
@@ -104,6 +127,8 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("petting", named(Zone.entries, petting)); put("meals", named(Food.entries, meals))
         put("tricks", named(Trick.entries, tricks)); put("topics", named(Topic.entries, topics))
         put("best", named(Game.entries, best)); put("played", named(Game.entries, played))
+        put("trust", trust); put("treasures", named(Gift.entries, treasures)); put("gave", gaveAt)
+        put("salute", JSONArray(salute.map { it.name })); put("saluted", salutedAt); put("firsts", JSONArray(firsts.map { it.name }))
         put("worn", JSONArray(worn.map { it.name }))
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
@@ -129,6 +154,13 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 read(o.optJSONObject("petting"), Zone.entries, petting); read(o.optJSONObject("meals"), Food.entries, meals)
                 read(o.optJSONObject("tricks"), Trick.entries, tricks); read(o.optJSONObject("topics"), Topic.entries, topics)
                 read(o.optJSONObject("best"), Game.entries, best); read(o.optJSONObject("played"), Game.entries, played)
+                // Une vie d'avant : la confiance se déduit de ce qu'ils ont déjà partagé.
+                trust = if (o.has("trust")) o.getDouble("trust") else 1 - .94 * kotlin.math.exp(-moments / 70.0)
+                read(o.optJSONObject("treasures"), Gift.entries, treasures)
+                gaveAt = o.optLong("gave", at - Brain.FIND)
+                salute = o.optJSONArray("salute")?.let { a -> List(a.length()) { of<Stroke>(a.getString(it)) }.filterNotNull() } ?: emptyList()
+                salutedAt = o.optLong("saluted", 0)
+                o.optJSONArray("firsts")?.let { a -> for (i in 0 until a.length()) of<First>(a.getString(i))?.let(firsts::add) }
                 o.optJSONArray("worn")?.let { a -> for (i in 0 until a.length()) of<Accessory>(a.getString(i))?.let(worn::add) }
                 o.optJSONArray("journal")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> of<Event>(m.getString(1))?.let { e -> journal.add(Memory(m.getLong(0), e, m.getString(2))) } } }
                 o.optJSONArray("friends")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> Card.decode(m.getString(0))?.let { c -> friends.add(Friend(c, m.getLong(1), m.getLong(2), m.getInt(3))) } } }

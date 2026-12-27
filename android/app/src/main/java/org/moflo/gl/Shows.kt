@@ -31,6 +31,24 @@ sealed interface Cue {
     data class Kick(val hard: Boolean) : Cue
     data object Missed : Cue
     data object Knock : Cue
+    /** Un bruit du corps. `first` : laquelle, quand elles sont deux. */
+    data class Heard(val noise: Noise, val first: Boolean = true) : Cue
+    /** Elle vient proposer ou demander quelque chose. */
+    data class Wants(val idea: Idea) : Cue
+    data class Taken(val gift: Gift) : Cue
+    data object Kept : Cue
+    /** On touche sa gamelle : il faut choisir un goûter. */
+    data object Feed : Cue
+    data object Lifted : Cue
+    data class Snug(val first: Boolean) : Cue
+    data class Dozed(val first: Boolean) : Cue
+    data object Dizzy : Cue
+    data object Slipping : Cue
+    data object Clap : Cue
+    data object Boop : Cue
+    /** Un geste reconnu : pendant la leçon, ou quand il avance dans le salut. */
+    data class Stroked(val stroke: Stroke, val part: Int) : Cue
+    data object Saluted : Cue
 }
 
 /** Où est la tête à l'écran, en fractions. Écrit par le rendu, lu par l'interface. */
@@ -55,7 +73,7 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     /** Suit la créature sans trembler à chaque petit bond : on doit pouvoir lire. */
     protected fun follow(a: Actor, b: Gl.Body, dt: Double) {
         val s = frame.unit * frame.scale(a.pose.depth) * zoom
-        val x = frame.x(a.pose.x) / frame.w; val y = (frame.ground(a.pose.depth) - s * b.crown * (if (a.asleep) .84f else 1f)) / frame.h
+        val x = frame.x(a.pose.x) / frame.w; val y = (frame.ground(a.pose.depth) - s * (b.crown * (if (a.asleep) .84f else 1f) + a.air.toFloat())) / frame.h
         val k = if (head.known) (1 - kotlin.math.exp(-dt * 7)).toFloat() else 1f
         head.x += (x - head.x) * k; head.y += (y - head.y) * k; head.known = true
     }
@@ -103,7 +121,7 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     }
 
     /** Au-dessus de la tête. */
-    protected fun over(a: Actor, b: Gl.Body) = frame.x(a.pose.x) to frame.ground(a.pose.depth) - b.height * 1.02f * zoom * frame.unit * frame.scale(a.pose.depth)
+    protected fun over(a: Actor, b: Gl.Body) = frame.x(a.pose.x) to frame.ground(a.pose.depth) - (b.height * 1.02f + a.air.toFloat()) * zoom * frame.unit * frame.scale(a.pose.depth)
 
     override fun stop() {}
 }
@@ -161,21 +179,22 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     private fun refresh(gl: Gl) {
         val now = System.currentTimeMillis()
-        data class View(val sheet: Sheet, val activity: Activity, val mood: Double, val fatigue: Double, val growth: Growth, val stage: Stage, val worn: Set<Accessory>, val topics: List<Topic>, val night: Boolean)
-        val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now)) } ?: return
+        data class View(val sheet: Sheet, val activity: Activity, val mood: Double, val fatigue: Double, val growth: Growth, val stage: Stage, val worn: Set<Accessory>, val topics: List<Topic>, val night: Boolean, val trust: Double, val salute: List<Stroke>, val found: List<Gift>)
+        val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now), life.trust, life.salute, life.found) } ?: return
         val emblem = v.topics.firstOrNull().takeIf { v.stage == Stage.GROWN }
         val want = listOf(v.sheet.seed, (v.growth.age * 40).toInt(), v.worn, emblem)
         if (want != key) { body?.free(); body = gl.Body(v.sheet, v.growth, v.worn, emblem); key = want; rally = null }
-        val a = actor ?: Actor(v.sheet).also { actor = it; it.emit = { p -> val (x, y) = over(it, body!!); puff(p, x, y) }; it.place(.0, .32); pose(it, v.activity) }
-        a.mood = v.mood; a.tired = v.fatigue
+        val a = actor ?: Actor(v.sheet).also { actor = it; it.emit = { p -> val (x, y) = over(it, body!!); puff(p, x, y) }; it.place(.0, .32); pose(it, v.activity); if (inApp) it.noise = { n -> tell(Cue.Heard(n)) } }
+        a.mood = v.mood; a.tired = v.fatigue; trust = v.trust
+        if (v.salute != salute) { salute = v.salute; greeting = Greeting(salute) }
         // Seul un grognon boude, et c'est son charme : une absence n'est jamais reprochée.
         a.rest = if (v.mood < .1 && v.sheet.temper == "grognon") Look.SULKY else Look.NEUTRAL
         if (v.activity != activity) { activity = v.activity; pauseUntil = .0 }
         val hour = Clock.LOCAL.hour(now)
         night = if (v.night) 1.0 else if (hour in 18.5..24.0) .35 else .0
         // Le décor ne se repeint que lorsqu'il change vraiment.
-        val scene = listOf((hour * 6).toInt(), v.topics.take(7), frame.w, frame.h)
-        if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics)); decor = scene }
+        val scene = listOf((hour * 6).toInt(), v.topics.take(7), v.found, frame.w, frame.h)
+        if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics, v.found)); decor = scene }
     }
 
     /** Première image : déjà à sa place, comme si elle vivait là avant qu'on regarde. */
@@ -205,7 +224,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val a = actor ?: return
         val b = body ?: return
         arrival?.let { arrival = null; greet(a, it) }
-        if (!onCard) plan(a, dt)
+        if (!onCard) { feel(a, dt); plan(a, dt) }
         val n = night.toFloat()
         val m = meal
         if (ball.live) {
@@ -219,7 +238,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             gl.shadow(frame.x(m.x), y, frame.unit * .6f, .35f * (1 - m.y.toFloat() * .4f))
             gl.sprite(Decor.cell(m.food), frame.x(m.x), y - s * .42f - m.y.toFloat() * frame.unit, s)
         }
-        if (a.asleep) { sleepPuff -= dt; if (sleepPuff < 0) { sleepPuff = 2.4; val (x, y) = over(a, b); puff(Puff.SLEEP, x + frame.unit * .4f, y) } }
+        prop(gl, a, b, dt)
+        if (a.asleep) { sleepPuff -= dt; if (sleepPuff < 0) { sleepPuff = 2.4; if (inApp && !a.held) { snore = !snore; if (snore) tell(Cue.Heard(Noise.BREATH)) }; val (x, y) = over(a, b); puff(Puff.SLEEP, x + frame.unit * .4f, y) } }
         bits(gl, dt)
     }
 
@@ -231,6 +251,10 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (petting) { pettedSince += dt }
         a.petted = petting && pettedSince > .12
         if (time > touchUntil && !petting) a.watch = if (time < attention) .0 to .15 else null
+        if (a.held) { hold(a, dt); return }
+        if (a.air > 0) return
+        if (abs(a.slip) > .05) { a.facing = -.2; return }
+        if (dizzy > time) return
 
         val m = meal
         if (m != null) {
@@ -253,8 +277,13 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         }
 
         val sleepy = activity == Activity.SLEEP || activity == Activity.DOZE
+        if (time < nap) { a.asleep = true; return }
         a.asleep = sleepy && time > attention && near(a, .0, .32)
         if (sleepy && time > attention) { if (!near(a, .0, .32)) a.goTo(.0, .32, .6); return }
+
+        if (teaching) { a.strafe = false; a.goTo(.0, .1, 1.5); a.facing = -.15; if (time > touchUntil) a.watch = .0 to .1; return }
+        if (reply(a)) return
+        if (pursue(a)) return
 
         // La balle lancée passe avant le reste.
         if (ball.live && (activity == Activity.BALL || !ball.still || held || time < attention)) {
@@ -272,7 +301,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         a.strafe = false
 
         if (time < attention) {
-            a.goTo(a.pose.x.coerceIn(-.35, .35), .08, 1.5)
+            // Tant qu'elle te connaît mal, elle garde un peu ses distances.
+            a.goTo(a.pose.x.coerceIn(-.35, .35), .08 + .3 * max(.0, 1 - trust * 2.5), 1.5)
             a.facing = -.25
             if (a.idle && time > pauseUntil) { pauseUntil = time + between(2.0, 4.5); if (random.nextDouble() < .5) a.play(if (random.nextBoolean()) Clip.TILT else Clip.NOD) }
             whims(a)
@@ -347,18 +377,18 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     /** Plus l'absence a duré, plus l'accueil est grand. */
     private fun greet(a: Actor, gone: Long) {
         if (activity == Activity.SLEEP) return
-        attention = time + 9
+        attention = time + 9; ideaAt = time + if (gone > 20 * MINUTE) 6.0 else 14.0
         if (gone > 3 * HOUR) { a.play(Clip.STARTLE); a.play(Clip.JUMP); a.play(Clip.JUMP) } else if (gone > 20 * MINUTE) a.play(Clip.WAVE)
     }
 
-    fun give(f: Food) { if (meal == null) { val a = actor ?: return; meal = Meal(f, if (a.pose.x > 0) -.35 else .35); a.now(Clip.STARTLE); attention = time + 12 } }
+    fun give(f: Food) { idea = null; actor?.paw = false; if (meal == null) { val a = actor ?: return; meal = Meal(f, if (a.pose.x > 0) -.35 else .35); a.now(Clip.STARTLE); attention = time + 12 } }
 
     fun throwBall() {
         val f = home.tell { play(System.currentTimeMillis()) } ?: return
         val a = actor ?: return
         if (f == Feeling.SURPRISED) react(a, f)
         ball.x = between(-.5, .5); ball.depth = .0; ball.y = .5; serve(a)
-        attention = time + 25; sync = .0
+        attention = time + 25; sync = .0; idea = null; a.paw = false
     }
 
     /** Une cloche vers elle, à hauteur de tête. */
@@ -374,28 +404,261 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     fun listen(on: Boolean) { attention = if (on) time + 600 else time + 5; if (on) actor?.play(Clip.TILT) }
     fun refreshSoon() { sync = .0 }
 
+    // ---- Le lien : la main, les capteurs, les idées, le salut ----
+
+    private var trust = .0
+    private var salute: List<Stroke> = emptyList()
+    private var greeting = Greeting(salute)
+    private var snore = false
+    /** Ce doigt a déjà servi à répondre. */
+    private var answered = false
+    private var startX = .0; private var startY = .0
+
+    /** Dans la main. */
+    private var gripped = .0
+    private var carrySpeed = .0
+    private var carriedFor = .0
+    private var snug = false
+    private var nap = .0
+
+    private fun lift(a: Actor) {
+        val b = body ?: return
+        val u = frame.unit * frame.scale(a.pose.depth) * zoom
+        petting = false; idea = null; a.paw = false; rally?.mine = false
+        gripped = ((frame.ground(a.pose.depth) - lastY) / u).coerceIn(b.height * .3, b.height * 1.0)
+        a.grab(); a.hand(a.pose.x, .25)
+        carriedFor = .0; carrySpeed = .0; snug = false
+        a.fuss = if (a.asleep) .0 else 1.0
+        tell(Cue.Purr(false)); tell(Cue.Lifted)
+        if (!a.asleep) tell(Cue.Heard(Noise.SQUEAK))
+    }
+
+    private fun hold(a: Actor, dt: Double) {
+        carriedFor += dt; carrySpeed *= kotlin.math.exp(-dt * 3); attention = time + 6
+        val now = System.currentTimeMillis()
+        val patience = home.ask { fidget } ?: .0
+        a.fuss = if (a.asleep) .0 else ((patience - carriedFor) / 1.2 + 1).coerceIn(.0, 1.0)
+        a.watch = .0 to .3
+        if (!snug && a.fuss == .0 && carriedFor > .8) {
+            snug = true
+            if (!a.asleep) { val first = home.tell { held(now) } == true; puffs(a, Puff.HEART, 2); tell(Cue.Heard(Noise.COO)); tell(Cue.Snug(first)) }
+            tell(Cue.Purr(true))
+        }
+        // Une main qui ne bouge plus, et quelqu'un en qui il a confiance : il s'endort.
+        val still = 5 + 8 * (1 - trust) - 3 * a.tired
+        if (snug && !a.asleep && carrySpeed < .35 && carriedFor > patience + still) { a.asleep = true; nap = time + 20; val first = home.tell { dozed(now) } == true; tell(Cue.Dozed(first)) }
+        if (a.asleep) nap = max(nap, time + 14)
+    }
+
+    private fun letGo(a: Actor) {
+        // Endormie, on la repose sans la réveiller.
+        val high = a.air
+        a.release(); petting = false; tell(Cue.Purr(false))
+        if (!a.asleep && high > 1.3) { tell(Cue.Heard(Noise.WHEE)); a.play(Clip.LAUGH) }
+        attention = time + 6; ideaAt = max(ideaAt, time + 14)
+    }
+
+    /** Écrits par le capteur, lus ici. */
+    @Volatile var lean = .0
+    @Volatile var rock = .0
+    @Volatile var shaken = false
+    private var dizzy = .0
+    private var slid = .0
+    private var sliding = false
+    private var rocked = false
+
+    private fun feel(a: Actor, dt: Double) {
+        if (!inApp) return
+        zoom += (((if (idea == Idea.GLASS && step == 2) 1.42f else if (a.held) 1.1f else 1f)) - zoom) * (1 - kotlin.math.exp(-dt * 5)).toFloat()
+        if (petting && !a.held && travel < .16 && time - downAt > .42) lift(a)
+        if (shaken) {
+            shaken = false
+            if (!a.held && a.air <= 0) { nap = .0; a.asleep = false; idea = null; a.paw = false; a.slip = .0; a.now(Clip.DIZZY); dizzy = time + Clip.DIZZY.seconds; attention = time + 8; if (ball.live) ball.toss(between(-2.5, 2.5), between(2.0, 4.0), .0); tell(Cue.Dizzy) }
+        }
+        // Bercé : les yeux se ferment, puis il dort.
+        val r = rock
+        if (r > .45 && !a.asleep && !a.held && meal == null && time > dizzy) {
+            a.rest = Look.SLEEPY; attention = max(attention, time + 2); ideaAt = max(ideaAt, time + 20)
+            if (!rocked) { rocked = true; tell(Cue.Heard(Noise.HUM)) }
+            if (r >= .98 - .3 * a.tired) { a.hush(); a.asleep = true; idea = null; a.paw = false; nap = time + 40; tell(Cue.Dozed(home.tell { dozed(System.currentTimeMillis()) } == true)) }
+        } else if (r < .1) rocked = false
+        val tip = if (abs(lean) > .36 && r < .4 && time > dizzy) lean else .0
+        if (tip != .0 && ball.live && !held) { ball.vx += tip * 5 * dt }
+        if (a.held || a.asleep || a.air > 0) { a.slip = .0; return }
+        a.slip += tip * 5.5 * dt; a.slip *= kotlin.math.exp(-dt * if (tip == .0) 4.5 else 1.1)
+        if (abs(a.slip) > .3 && !sliding) { sliding = true; a.hush(); idea = null; a.paw = false; if (time > slid) { slid = time + 7; tell(Cue.Slipping) } } else if (abs(a.slip) < .05) sliding = false
+        if (abs(a.pose.x) > 1.27 && a.slip * a.pose.x > 0) { if (abs(a.slip) > .5) { tell(Cue.Heard(Noise.BOING)); a.bump(-4.0) }; a.slip *= -.45 }
+    }
+
+    /** Une idée à elle : aller chercher, revenir, proposer, attendre. Jamais d'insistance. */
+    private var idea: Idea? = null
+    private var step = 0
+    private var ideaAt = 9.0
+    private var until = .0
+    private var side = 1
+    private var gift = Gift.PEBBLE
+    /** L'objet au sol, et son envol quand on l'accepte. */
+    private var propX = .0
+    private var rise = -1.0
+
+    private fun start(i: Idea) {
+        idea = i; step = 0; side = if (random.nextBoolean()) 1 else -1; rise = -1.0
+        if (i == Idea.GIFT) gift = home.ask { gift() } ?: gift
+        actor?.hush()
+    }
+
+    private fun pursue(a: Actor): Boolean {
+        if (!inApp) return false
+        // Version de développement : une idée soufflée de l'extérieur.
+        if (time > 3) org.moflo.app.Debug.idea?.let { org.moflo.app.Debug.idea = null; start(it) }
+        val i = idea
+        if (i == null) {
+            a.reach = 1.05
+            val busy = petting || held || time < touchUntil || (ball.live && !ball.still) || time < breather || teaching
+            if (busy) { ideaAt = max(ideaAt, time + 12); return false }
+            if (time < ideaAt || a.clip != null || rock > .2) return false
+            ideaAt = time + between(32.0, 60.0)
+            start(home.ask { idea(System.currentTimeMillis(), random.nextDouble()) } ?: return false)
+            return true
+        }
+        attention = max(attention, time + 4)
+        val fetch = i == Idea.GIFT || i == Idea.BALL || i == Idea.BOWL
+        when (step) {
+            0 -> if (fetch) {
+                // Elle file hors de la chambre et revient avec quelque chose dans la bouche.
+                a.reach = 2.4; a.watch = side.toDouble() to .0; a.goTo(side * 2.3, .22, 2.6)
+                if (abs(a.pose.x - side * 2.3) < .1) { step = 1; if (i == Idea.BALL) { ball.live = false }; tell(Cue.Heard(Noise.RUSTLE)) }
+            } else step = 1
+            1 -> {
+                a.goTo(if (i == Idea.GLASS) .0 else side * -.12, if (i == Idea.GLASS) .0 else .04, if (fetch) 1.9 else 1.6)
+                a.facing = -.2
+                if (!a.moving) {
+                    step = 2; a.reach = 1.05; propX = a.pose.x + side * .62; tell(Cue.Wants(i))
+                    until = time + when (i) { Idea.GIFT -> 26.0; Idea.BALL, Idea.BOWL -> 20.0; Idea.SALUTE -> 14.0; else -> 9.0 }
+                    when (i) {
+                        Idea.GIFT -> { a.play(Clip.NOD); tell(Cue.Heard(Noise.POP)) }
+                        Idea.BALL -> { ball.x = propX; ball.depth = .0; ball.y = .5; ball.toss(.0, .0, .0); a.play(Clip.JUMP) }
+                        Idea.BOWL -> { a.play(Clip.TILT); tell(Cue.Heard(Noise.KICK)) }
+                        Idea.GLASS -> { a.play(Clip.KNOCK); a.play(Clip.TILT) }
+                        Idea.FIVE -> {}
+                        Idea.SALUTE -> a.play(Clip.WAVE)
+                    }
+                }
+            }
+            else -> {
+                a.goTo(a.pose.x, a.pose.depth)
+                if (rise >= 0) { if (rise > .9) idea = null; return true }
+                if (i == Idea.FIVE) a.paw = true
+                a.facing = if (fetch) side * .35 else -.12
+                // Un coup d'œil à toi, un coup d'œil à l'objet.
+                if (time > touchUntil) a.watch = if (fetch && sin(time * 1.7) > .25) side * .8 to -.7 else .0 to if (i == Idea.GLASS) .0 else .15
+                if (a.idle && time > pauseUntil) { pauseUntil = time + between(3.0, 5.0); if (i != Idea.FIVE) a.play(if (i == Idea.GLASS && random.nextBoolean()) Clip.KNOCK else if (random.nextBoolean()) Clip.TILT else Clip.NOD) }
+                if (time > until) {
+                    a.paw = false; idea = null
+                    if (i == Idea.GIFT) { home.tell { keep(System.currentTimeMillis()) }; tell(Cue.Kept) }
+                }
+            }
+        }
+        return true
+    }
+
+    /** L'objet qu'elle porte ou qu'elle a posé. */
+    private fun prop(gl: Gl, a: Actor, b: Gl.Body, dt: Double) {
+        val i = idea ?: return
+        if (step == 0 || i == Idea.GLASS || i == Idea.FIVE || i == Idea.SALUTE) return
+        val s = frame.unit * frame.scale(a.pose.depth)
+        val cell = if (i == Idea.GIFT) Decor.cell(gift) else Decor.BOWL
+        if (step == 1) {
+            val x = frame.x(a.pose.x) + s * b.growth.size.toFloat() * .72f * sin(a.pose.yaw).toFloat(); val y = frame.ground(a.pose.depth) - s * (b.height * .46f + a.pose.lift.toFloat())
+            if (i == Idea.BALL) toy?.draw(x, y, s, night.toFloat(), 0f, 20f) else gl.sprite(cell, x, y, s * .5f)
+            return
+        }
+        if (i == Idea.BALL) return
+        val x = frame.x(propX); val y = frame.ground(.0)
+        if (rise >= 0) { rise += dt; val k = min(1.0, rise / .9).toFloat(); gl.sprite(cell, x + (frame.w / 2f - x) * k, y - s * (.3f + 2.4f * k), s * (.62f + .5f * k), min(1f, (1 - k) * 3), sin(rise * 9).toFloat() * .2f); return }
+        gl.shadow(x, y, s * .6f, .35f)
+        gl.sprite(cell, x, y - s * (.28f + .05f * abs(sin(time * 3)).toFloat()), s * .62f)
+    }
+
+    /** Un doigt se pose alors qu'elle attend quelque chose. Vrai si c'était la réponse. */
+    private fun answer(a: Actor, onIt: Boolean, x: Double, y: Double): Boolean {
+        val i = idea ?: return false
+        if (step < 2 || rise >= 0) return false
+        val now = System.currentTimeMillis()
+        val onProp = hypot(x - frame.x(propX), y - (frame.ground(.0) - frame.unit * .3)) < frame.unit * .55
+        when (i) {
+            Idea.GIFT -> { if (!onProp) return false; rise = .0; home.tell { accept(gift, now) }; puffs(a, Puff.STAR, 6); a.now(Clip.JUMP); tell(Cue.Taken(gift)); sync = .0 }
+            Idea.BOWL -> { if (!onProp) return false; until = time + 25; tell(Cue.Feed) }
+            Idea.FIVE -> { if (!onIt) return false; a.paw = false; idea = null; home.tell { met() }; a.now(Clip.JUMP); puffs(a, Puff.STAR, 5); tell(Cue.Clap) }
+            Idea.GLASS -> { if (!onIt) return false; idea = null; home.tell { met() }; a.now(Clip.STARTLE); a.play(Clip.LAUGH); puffs(a, Puff.HEART, 3); tell(Cue.Boop) }
+            Idea.BALL -> { if (hypot(x - frame.x(ball.x), y - frame.ground(ball.depth)) < frame.unit * .6) idea = null; return false }
+            Idea.SALUTE -> return false
+        }
+        ideaAt = time + between(20.0, 40.0)
+        return true
+    }
+
+    /** On lui apprend un salut : tous les gestes comptent, aucun ne caresse. */
+    @Volatile var teaching = false
+
+    fun teach(on: Boolean) { teaching = on; idea = null; actor?.let { it.paw = false; it.hush(); if (on) { nap = .0; it.asleep = false; home.tell { begin(System.currentTimeMillis()) }; it.play(Clip.TILT) } }; ball.live = false; attention = time + 8 }
+
+    /** Ce qu'elle a encore à rejouer du salut. */
+    private val echo = ArrayDeque<Stroke>()
+    private var echoed = false
+
+    /** Elle le refait à son tour, à sa façon. */
+    fun recite() { echo.clear(); echo.addAll(salute); echoed = true; idea = null; actor?.let { it.paw = false; it.hush() } }
+
+    private fun reply(a: Actor): Boolean {
+        if (!echoed) return false
+        attention = max(attention, time + 5); a.facing = -.2
+        if (a.clip != null) return true
+        val s = echo.removeFirstOrNull()
+        if (s == null) { echoed = false; a.play(Clip.JUMP); puffs(a, Puff.HEART, 4); return true }
+        a.brief(when (s) { Stroke.TAP -> Clip.NOD; Stroke.LEFT -> Clip.TILT; Stroke.RIGHT -> Clip.WAVE; Stroke.UP -> Clip.JUMP; Stroke.DOWN -> Clip.STRETCH })
+        tell(Cue.Stroked(s, 0))
+        return true
+    }
+
+    /** Un geste de tous les jours : avance-t-il dans le salut ? Vrai quand il l'achève. */
+    private fun salute(s: Stroke): Boolean {
+        if (salute.isEmpty() || echoed) return false
+        val n = greeting.hear(s, time)
+        if (n >= 2) tell(Cue.Stroked(s, n))
+        if (n < salute.size) return false
+        val a = actor ?: return false
+        nap = .0; a.asleep = false
+        home.tell { begin(System.currentTimeMillis()); saluted(System.currentTimeMillis()) }
+        petting = false; held = false; attention = time + 12; recite(); tell(Cue.Purr(false)); tell(Cue.Saluted)
+        return true
+    }
+
     /** Position en fractions de l'écran. */
     fun touch(what: Touch, fx: Double, fy: Double) {
         val a = actor ?: return
         val b = body ?: return
         val x = fx * frame.w; val y = fy * frame.h; val u = frame.unit
-        val s = u * frame.scale(a.pose.depth)
+        val s = u * frame.scale(a.pose.depth) * zoom
         val cx = frame.x(a.pose.x); val foot = frame.ground(a.pose.depth)
-        val dx = (x - cx) / s; val up = (foot - y) / s / b.height
+        val dx = (x - cx) / s; val up = ((foot - y) / s - a.air) / b.height
         val onIt = abs(dx) < .95 * b.growth.size && up in -.1..1.15
         val bx = frame.x(ball.x); val by = frame.ground(ball.depth) - (.19 + ball.y) * u
         touchUntil = time + 2.5
         if (!a.asleep) a.watch = (dx / 1.6).coerceIn(-1.0, 1.0) to ((up - .62) * 1.4).coerceIn(-1.0, 1.0)
         when (what) {
             Touch.DOWN -> {
-                downAt = time; travel = .0; stroke = .0; speedX = .0; speedY = .0
-                if (ball.live && hypot(x - bx, y - by) < u * .5) held = true
+                downAt = time; travel = .0; stroke = .0; speedX = .0; speedY = .0; startX = x; startY = y
+                answered = !teaching && answer(a, onIt, x, y)
+                if (teaching || answered) {}
+                else if (ball.live && hypot(x - bx, y - by) < u * .5) held = true
                 else if (onIt) { petting = true; pettedSince = .0; a.halt() }
             }
             Touch.MOVE -> {
                 val mx = (x - lastX) / u; val my = (y - lastY) / u
                 travel += hypot(mx, my)
-                if (held) {
+                if (a.held) { a.hand((x - frame.w / 2) / u / 1.02, (foot - y) / s - gripped); carrySpeed = carrySpeed * .7 + hypot(mx, my) * 30 * .3 }
+                else if (held) {
                     ball.x = (ball.x + mx / 1.02).coerceIn(-1.5, 1.5); ball.y = (ball.y - my).coerceIn(.0, 3.5)
                     speedX = speedX * .6 + mx * 30 * .4; speedY = speedY * .6 - my * 30 * .4
                 } else if (petting && onIt) {
@@ -407,9 +670,13 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                 }
             }
             Touch.UP -> {
-                if (held) { held = false; if (travel < .15) serve(a) else { rally?.mine = true; breather = .0; volley = 0; ball.toss(speedX.coerceIn(-3.2, 3.2), speedY.coerceIn(-1.0, 4.5), .12) }; tell(Cue.Kick(false)); home.tell { play(System.currentTimeMillis()) }; attention = time + 25 }
-                else if (petting) { if (travel < .15) { a.bump(-3.0); pet(a, up) } }
-                else if (travel < .15 && time - downAt < .4) {
+                val mark = Stroke.of((x - startX) / u, (y - startY) / u, travel, time - downAt)
+                if (a.held) letGo(a)
+                else if (teaching) mark?.let { a.bump(-2.5); tell(Cue.Stroked(it, 0)) }
+                else if (inApp && mark != null && salute(mark)) {}
+                else if (held) { held = false; if (travel < .15) serve(a) else { rally?.mine = true; breather = .0; volley = 0; ball.toss(speedX.coerceIn(-3.2, 3.2), speedY.coerceIn(-1.0, 4.5), .12) }; tell(Cue.Kick(false)); home.tell { play(System.currentTimeMillis()) }; attention = time + 25 }
+                else if (petting) { if (travel < .15 && time - downAt < .5) { a.bump(-3.0); pet(a, up) } }
+                else if (!answered && travel < .15 && time - downAt < .4) {
                     // Un petit tap sur le sol : elle vient voir.
                     if (y > frame.ground(1.0) - u * .2) { val d = ((frame.ground(.0) - y) / (frame.ground(.0) - frame.ground(1.0))).coerceIn(.0, 1.0); a.hush(); a.goTo((x - frame.w / 2) / u / 1.02, d, 1.5); a.play(Clip.SNIFF); pauseUntil = time + 3; attention = .0 }
                 }
@@ -511,7 +778,7 @@ class Yard(private val meeting: Encounter, cue: (Cue) -> Unit) : Scene(cue) {
         if (clock < 0) {
             actors[0].place(-2.6, .25); actors[1].place(2.6, .25)
         }
-        actors.forEachIndexed { i, a -> a.emit = { p -> val (x, y) = over(a, bodies[i]); puff(p, x, y) }; a.mood = .4 + .6 * meeting.affinity }
+        actors.forEachIndexed { i, a -> a.emit = { p -> val (x, y) = over(a, bodies[i]); puff(p, x, y) }; a.mood = .4 + .6 * meeting.affinity; a.noise = { n -> tell(Cue.Heard(n, i == 0)) } }
     }
 
     override fun resize(gl: Gl, w: Int, h: Int) { frame = Frame(w, h, min(w / 4.7f, h / 6.4f), w / 2f, .76f, .12f); gl.background(Decor.yard(frame)) }

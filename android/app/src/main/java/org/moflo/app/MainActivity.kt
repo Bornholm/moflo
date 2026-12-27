@@ -22,7 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +51,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         language = resources.configuration.locales[0].toLanguageTag()
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        // Les touches de volume règlent sa voix, même quand il se tait.
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
+        // Sur un téléphone, on penche l'écran pour jouer : il ne doit pas tourner.
+        if (resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (BuildConfig.DEBUG) Debug.apply(this, intent)
         setContent { MofloTheme { App() } }
     }
@@ -113,9 +119,10 @@ fun EggScreen(home: Home, onDone: () -> Unit) {
     val egg = remember {
         Egg(sheet) { c ->
             when (c) {
-                is Cue.Warm -> warm = c.part
+                is Cue.Warm -> { warm = c.part; if ((c.part * 20).toInt() % 3 == 0) voice.noise(if (c.part > .5f) Noise.SQUEAK else Noise.KICK) }
                 is Cue.Purr -> purr.set(c.on)
-                is Cue.Hatched -> { hatched = true; home.hatch(); voice.feel(Feeling.SURPRISED) }
+                is Cue.Heard -> voice.noise(c.noise)
+                is Cue.Hatched -> { hatched = true; home.hatch(); voice.noise(Noise.CHIME); voice.feel(Feeling.SURPRISED) }
                 else -> {}
             }
         }
@@ -156,6 +163,13 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     val voice = remember { Voice(context, sheet, home.ask { life.growth.age } ?: .0) }
     val purr = remember { Purring(context) }
     DisposableEffect(Unit) { onDispose { voice.close(); purr.set(false) } }
+    var muted by remember { mutableStateOf(Voice.muted(context) || Voice.down(context)) }
+    /** La leçon de salut en cours, et le dessin des gestes à montrer. */
+    var lesson by remember { mutableStateOf<Lesson?>(null) }
+    var strokes by remember { mutableStateOf<List<Stroke>>(emptyList()) }
+    var strokeAt by remember { mutableIntStateOf(0) }
+    var learned by remember { mutableIntStateOf(0) }
+    var guide by remember { mutableIntStateOf(R.string.salute_invent) }
 
     var panel by remember { mutableStateOf(Panel.NONE) }
     var said by remember { mutableStateOf<Line?>(null) }
@@ -174,19 +188,48 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     val room = remember {
         Room(home, inApp = true, cue = { c ->
             when (c) {
-                is Cue.Purr -> purr.set(c.on)
+                is Cue.Purr -> { purr.set(c.on); voice.purr(c.on) }
                 is Cue.Petted -> {
                     if (hint == R.string.hint_pet) hint = null
-                    voice.feel(c.feeling)
+                    if (c.feeling != Feeling.SLEEPY || Math.random() < .4) voice.feel(c.feeling)
                     if (c.feeling == Feeling.PROUD) { hint = null; say(Say.PROUD) } else if (c.trick != null) { hint = null; say(Say.PRAISED) }
                     else if (c.feeling == Feeling.SLEEPY && Math.random() < .3) say(Say.SLEEPING)
                     else if (c.feeling == Feeling.DELIGHT && Math.random() < .3) say(Say.LOVED)
                 }
                 is Cue.Ate -> say(when (c.feeling) { Feeling.DELIGHT -> Say.FAVORITE; Feeling.MEH -> Say.YUCK; Feeling.CALM -> Say.FULL; else -> Say.YUM })
-                is Cue.Whim -> { if (panel != Panel.TALK && Math.random() < .5) say(Say.WHIM); if (home.first("whim")) hint = R.string.hint_whim }
+                is Cue.Whim -> { if (panel != Panel.TALK && c.trick != Trick.SING && c.trick != Trick.DANCE && Math.random() < .5) say(Say.WHIM); if (home.first("whim")) hint = R.string.hint_whim }
                 is Cue.Caught -> if (Math.random() < .25) say(Say.GAME) else voice.feel(Feeling.PLEASED)
-                is Cue.Kick -> voice.tick(c.hard)
+                is Cue.Kick -> voice.noise(if (c.hard) Noise.HEADER else Noise.KICK)
                 is Cue.Missed -> voice.feel(Feeling.SURPRISED)
+                is Cue.Heard -> voice.noise(c.noise)
+                is Cue.Lifted -> { purr.tap(); if (hint == R.string.hint_hold) hint = null; if (Math.random() < .5) say(Say.CARRIED) }
+                is Cue.Snug -> { if (c.first) voice.noise(Noise.CHIME); say(Say.HELD) }
+                is Cue.Dozed -> { if (c.first) voice.noise(Noise.CHIME); say(Say.SLEEPING) }
+                is Cue.Dizzy -> say(Say.DIZZY)
+                is Cue.Slipping -> { voice.noise(Noise.SLIDE); say(Say.SLIDE) }
+                is Cue.Wants -> {
+                    say(when (c.idea) { Idea.GIFT -> Say.GIFT; Idea.BALL -> Say.BRING; Idea.BOWL -> Say.HUNGRY; Idea.GLASS -> Say.GLASS; Idea.FIVE -> Say.FIVE; Idea.SALUTE -> Say.SALUTE })
+                    if (home.first("idea." + c.idea.name)) hint = when (c.idea) { Idea.GIFT -> R.string.hint_gift; Idea.BALL -> R.string.hint_ball; Idea.BOWL -> R.string.hint_bowl; Idea.GLASS -> R.string.hint_glass; Idea.FIVE -> R.string.hint_five; Idea.SALUTE -> R.string.hint_salute }
+                }
+                is Cue.Taken -> { hint = null; purr.tap(); voice.noise(Noise.CHIME); say(Say.TAKEN) }
+                is Cue.Kept -> say(Say.KEPT)
+                is Cue.Feed -> { hint = null; voice.noise(Noise.POP); panel = Panel.FOOD }
+                is Cue.Clap -> { hint = null; purr.tap(); voice.noise(Noise.SLAP); say(Say.CLAP) }
+                is Cue.Boop -> { hint = null; purr.tap(); voice.noise(Noise.POP) }
+                is Cue.Saluted -> { hint = null; purr.tap(); voice.noise(Noise.CHIME); say(Say.SALUTED) }
+                is Cue.Stroked -> {
+                    voice.tone(c.stroke.ordinal)
+                    lesson?.let { l ->
+                        val r = l.hear(c.stroke); strokeAt++
+                        strokes = when (r) { Lesson.Result.LEARN, Lesson.Result.AGAIN -> emptyList(); else -> l.now.toList() }
+                        when (r) {
+                            Lesson.Result.LEARN -> guide = R.string.salute_repeat
+                            Lesson.Result.AGAIN -> { guide = R.string.salute_again; voice.feel(Feeling.CURIOUS) }
+                            Lesson.Result.DONE -> { home.tell { invent(l.salute, System.currentTimeMillis()) }; lesson = null; voice.noise(Noise.CHIME); say(Say.LEARNED); hint = R.string.salute_done; learned++ }
+                            else -> {}
+                        }
+                    }
+                }
                 else -> {}
             }
         })
@@ -195,6 +238,23 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     // Une phrase reste le temps de la lire, puis s'efface.
     LaunchedEffect(saidAt) { said?.let { delay(2600L + it.text.length * 55L); said = null } }
     LaunchedEffect(mine) { if (mine != null) { delay(7000); mine = null } }
+    LaunchedEffect(strokeAt) {
+        val l = lesson ?: return@LaunchedEffect
+        if (strokeAt == 0) return@LaunchedEffect
+        delay(1700)
+        when (l.pause()) { Lesson.Result.LEARN -> guide = R.string.salute_repeat; Lesson.Result.SHORT -> guide = R.string.salute_short; Lesson.Result.SAME -> guide = R.string.salute_same; else -> {} }
+        strokes = emptyList()
+    }
+    LaunchedEffect(learned) { if (learned > 0) loop?.post { room.refreshSoon(); room.teach(false); room.feel(Feeling.DELIGHT) } }
+    val balance = remember { Balance(context, room) }
+    DisposableEffect(Unit) { onDispose { balance.set(false) } }
+    // Le dehors, par petites touches, et ses marmonnements quand il est tranquille.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5000L + (Math.random() * 9000).toLong())
+            if (home.ask { asleep() } != true && said == null && Math.random() < .45) voice.noise(Noise.MUTTER) else voice.outside()
+        }
+    }
     LaunchedEffect(hint) { if (hint != null) { delay(9000); hint = null } }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -202,9 +262,12 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         val expected = home.ask { advance(now); life.activity == Activity.WAIT } ?: false
         val gone = home.tell { visit(now) } ?: 0
         room.arrival = gone
+        balance.set(true); muted = Voice.muted(context) || Voice.down(context)
         val hour = Clock.LOCAL.hour(now)
         val asleep = home.ask { asleep() } ?: false
         if (home.first("pet")) hint = R.string.hint_pet
+        else if (Voice.quiet(context) && home.sound && home.first("silent")) hint = R.string.hint_silent
+        else if (!asleep && home.first("hold")) hint = R.string.hint_hold
         val favorite = home.ask { life.interests.firstOrNull() }
         say(
             when {
@@ -220,7 +283,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
             favorite,
         )
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { purr.set(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { purr.set(false); voice.hush(); balance.set(false) }
 
     fun hear(text: String) {
         mine = text
@@ -256,12 +319,18 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         }
     }
 
+    fun teach(on: Boolean) {
+        lesson = if (on) Lesson() else null; strokes = emptyList(); strokeAt = 0; guide = R.string.salute_invent; panel = Panel.NONE; hint = null
+        loop?.post { room.teach(on) }
+        if (on) say(Say.LEARNING)
+    }
+    BackHandler(lesson != null) { teach(false) }
     BackHandler(panel != Panel.NONE) { panel = Panel.NONE; loop?.post { room.listen(false) } }
     val label = sheet.name
     // Le clavier monte : la chambre monte avec lui, la créature reste visible.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val keyboard = WindowInsets.ime.getBottom(density)
-    val lift = if (panel == Panel.TALK) maxOf(keyboard, with(density) { 70.dp.roundToPx() }) else if (panel == Panel.PLAY) with(density) { 70.dp.roundToPx() } else 0
+    val lift = if (panel == Panel.TALK) maxOf(keyboard, with(density) { 70.dp.roundToPx() }) else if (lesson != null) with(density) { 96.dp.roundToPx() } else if (panel == Panel.PLAY) with(density) { 130.dp.roundToPx() } else 0
     Box(Modifier.fillMaxSize().background(Ink)) {
         GlView(room, { t, x, y -> room.touch(t, x, y) }, Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, -lift) }.semantics { contentDescription = label }, ready = { loop = it })
         Floor(lift)
@@ -269,9 +338,16 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(sheet.name, style = MaterialTheme.typography.headlineLarge, color = Cream, modifier = Modifier.weight(1f))
+                RoundIcon(if (muted) R.drawable.ic_mute else R.drawable.ic_sound, stringResource(if (muted) R.string.sound_on else R.string.sound_off), color = if (muted) Coral else Cream) {
+                    Voice.toggle(context); muted = Voice.muted(context) || Voice.down(context)
+                    if (hint == R.string.hint_silent) hint = null
+                    if (muted) voice.hush() else voice.feel(Feeling.DELIGHT)
+                }
+                Spacer(Modifier.width(10.dp))
                 RoundIcon(R.drawable.ic_book, stringResource(R.string.book)) { go(Screen.BOOK) }
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (lesson != null) SaluteGuide(stringResource(guide), strokes, Modifier.align(Alignment.BottomCenter)) { teach(false) }
+            else Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 hint?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = Cream, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(Ink.copy(alpha = .75f)).padding(horizontal = 14.dp, vertical = 8.dp)) }
                 mine?.let { Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), contentAlignment = Alignment.CenterEnd) { Bubble(it, Modifier.widthIn(max = 280.dp), mine = true) } }
                 when (panel) {
@@ -293,12 +369,42 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                             PlayTile(Game.PASS, home, onGame)
                         }
                         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { PlayTile(Game.BOXES, home, onGame); PlayTile(Game.ECHO, home, onGame) }
+                        val known = home.ask { life.salute.isNotEmpty() } == true
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlayTile(R.string.salute_title, if (known) R.string.salute_show else R.string.salute_about, Color(0xFFFFB3A6), 0) { if (known) { panel = Panel.NONE; hint = R.string.hint_salute; loop?.post { room.recite() } } else teach(true) }
+                            if (known) Box(Modifier.height(64.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { teach(true) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.salute_change), style = MaterialTheme.typography.labelLarge) }
+                        }
                     }
                     Panel.TALK -> TalkPanel(sheet.name, home.ask { life.known } ?: emptyList(), speech, lang, { hear(it) }) { t -> if (home.tell { ask(t, System.currentTimeMillis()) } == true) loop?.post { room.perform(t) } else say(Say.SLEEPING) }
                 }
             }
         }
         if (care) CareDialog(true) { care = false }
+    }
+}
+
+/** La leçon de salut : la consigne, et les gestes dessinés à mesure. */
+@Composable
+private fun SaluteGuide(text: String, strokes: List<Stroke>, modifier: Modifier, close: () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Row(Modifier.height(40.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (i in 0 until maxOf(Lesson.LEAST, strokes.size)) StrokeIcon(strokes.getOrNull(i))
+        }
+        TextButton(close) { Text(stringResource(R.string.salute_stop), style = MaterialTheme.typography.labelLarge) }
+    }
+}
+
+/** Un point pour une tape, une flèche pour un glissé, un creux pour ce qui reste à faire. */
+@Composable
+private fun StrokeIcon(s: Stroke?) = androidx.compose.foundation.Canvas(Modifier.size(36.dp)) {
+    val c = center; val r = size.width / 2
+    if (s == null) { drawCircle(Pale, r * .3f, c); return@Canvas }
+    drawCircle(Sun, r, c)
+    if (s == Stroke.TAP) { drawCircle(Ink, r * .32f, c); return@Canvas }
+    rotate(when (s) { Stroke.RIGHT -> 0f; Stroke.DOWN -> 90f; Stroke.LEFT -> 180f; else -> 270f }) {
+        fun line(ax: Float, ay: Float, bx: Float, by: Float) = drawLine(Ink, c + Offset(ax * r, ay * r), c + Offset(bx * r, by * r), r * .2f, androidx.compose.ui.graphics.StrokeCap.Round)
+        line(-.5f, 0f, .5f, 0f); line(.5f, 0f, .12f, -.38f); line(.5f, 0f, .12f, .38f)
     }
 }
 

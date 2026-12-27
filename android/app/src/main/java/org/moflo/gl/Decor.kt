@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import org.moflo.core.Food
+import org.moflo.core.Gift
 import org.moflo.core.Puff
 import org.moflo.core.Topic
 import kotlin.math.PI
@@ -76,7 +77,7 @@ object Decor {
 
     private fun canvas(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).let { it to Pen(Canvas(it)) }
 
-    fun room(f: Frame, hour: Double, topics: List<Topic>): Bitmap {
+    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList()): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
         val l = Light(hour)
         val rug = f.unit / 111f
@@ -104,6 +105,8 @@ object Decor {
         d.c.restore()
         d.box(x(275f), y(116f), x(281f), y(252f), l.shade(CREAM)); d.box(x(216f), y(184f), x(340f), y(190f), l.shade(CREAM))
         d.box(x(196f), y(258f), x(360f), y(272f), l.shade(CREAM), 4 * u)
+        // Ses trouvailles s'alignent sur le rebord de la fenêtre.
+        treasures.takeLast(5).forEachIndexed { i, g -> d.c.save(); d.c.translate(x(202f + i * 31f), y(229f)); d.c.scale(30 * u / 100, 30 * u / 100); gift(d.c, g); d.c.restore() }
 
         d.box(x(26f), y(250f), x(166f), y(260f), l.shade(SUN), 3 * u)
         // Les objets arrivent avec les sujets dont on lui parle : une chambre vide au début, à son image ensuite.
@@ -183,11 +186,13 @@ object Decor {
         return bmp
     }
 
-    // ---- Vignettes : bouffées d'humeur puis goûters, 4 colonnes de 4 ----
+    // ---- Vignettes : bouffées d'humeur puis goûters, 5 colonnes de 5 ----
 
-    const val GRID = 4
+    const val GRID = 5
     fun cell(p: Puff) = p.ordinal
     fun cell(f: Food) = 8 + f.ordinal
+    const val BOWL = 14
+    fun cell(g: Gift) = 15 + g.ordinal
 
     fun sprites(size: Int): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -195,7 +200,26 @@ object Decor {
         fun at(i: Int, draw: () -> Unit) { c.save(); c.translate(i % GRID * s, i / GRID * s); c.scale(s / 100, s / 100); draw(); c.restore() }
         for (p in Puff.entries) at(cell(p)) { puff(c, p) }
         for (f in Food.entries) at(cell(f)) { food(c, f) }
+        at(BOWL) { val d = Pen(c); d.poly(0xFF7D6B, 10f, 50f, 90f, 50f, 78f, 90f, 22f, 90f); d.poly(0xE8576B, 60f, 50f, 90f, 50f, 78f, 90f, 58f, 90f); d.disc(50f, 50f, 40f, CREAM, 11f); d.disc(50f, 51f, 32f, 0xC9B59A, 7f) }
+        for (g in Gift.entries) at(cell(g)) { gift(c, g) }
         return bmp
+    }
+
+    /** Un cadeau, dans un carré de 100, posé sur sa base. */
+    fun gift(c: Canvas, g: Gift) {
+        val d = Pen(c)
+        when (g) {
+            Gift.PEBBLE -> { d.poly(0x9AA5C4, 12f, 74f, 26f, 44f, 58f, 34f, 86f, 52f, 92f, 78f, 70f, 92f, 28f, 92f); d.poly(0xC9D1FF, 26f, 44f, 58f, 34f, 62f, 58f, 34f, 66f); d.poly(0x7E89AD, 86f, 52f, 92f, 78f, 70f, 92f, 62f, 58f) }
+            Gift.LEAF -> { d.poly(0xE8792F, 50f, 6f, 82f, 36f, 74f, 70f, 50f, 84f, 26f, 70f, 18f, 36f); d.poly(0xFFB03B, 50f, 6f, 50f, 84f, 26f, 70f, 18f, 36f); d.line(0x8A4A1E, 4f, 50f, 20f, 50f, 98f); d.line(0x8A4A1E, 3f, 50f, 46f, 68f, 34f); d.line(0x8A4A1E, 3f, 50f, 60f, 32f, 46f) }
+            Gift.FEATHER -> { d.poly(0x5AA7D6, 80f, 4f, 88f, 30f, 60f, 70f, 32f, 84f, 34f, 54f, 56f, 20f); d.poly(0x8ECDF2, 80f, 4f, 56f, 20f, 34f, 54f, 32f, 84f); d.line(CREAM, 4f, 78f, 10f, 18f, 96f) }
+            Gift.SHELL -> { d.poly(0xFF9FAE, 50f, 16f, 78f, 26f, 94f, 54f, 62f, 90f, 38f, 90f, 6f, 54f, 22f, 26f); d.poly(0xFFD5CC, 50f, 16f, 62f, 90f, 38f, 90f); for (x in listOf(22f, 36f, 64f, 78f)) d.line(0xE8576B, 3f, x, 28f, 50f + (x - 50f) * .3f, 86f) }
+            Gift.BUTTON -> { d.disc(50f, 56f, 40f, 0x3E9C8E); d.disc(50f, 52f, 40f, MINT); d.disc(50f, 52f, 29f, 0x6CC3B0); for ((x, y) in listOf(40f to 43f, 60f to 43f, 40f to 62f, 60f to 62f)) d.disc(x, y, 5.5f, INK) }
+            Gift.ACORN -> { d.poly(0xC98A4B, 22f, 44f, 78f, 44f, 72f, 74f, 50f, 96f, 28f, 74f); d.poly(0xE8B777, 22f, 44f, 48f, 44f, 48f, 92f, 28f, 74f); d.poly(0x7A4E2B, 14f, 46f, 24f, 24f, 50f, 16f, 76f, 24f, 86f, 46f); d.line(0x7A4E2B, 7f, 50f, 18f, 56f, 4f) }
+            Gift.KEY -> { d.arc(0xE5B53F, 11f, 32f, 34f, 20f, 0f, 360f); d.line(0xE5B53F, 11f, 47f, 49f, 86f, 88f); d.line(0xE5B53F, 9f, 72f, 74f, 84f, 62f); d.line(0xE5B53F, 9f, 84f, 86f, 94f, 76f); d.arc(0xFFE08A, 4f, 32f, 34f, 20f, 180f, 90f) }
+            Gift.MARBLE -> { d.disc(50f, 58f, 38f, 0x4F63C4); d.poly(CORAL, 24f, 34f, 56f, 44f, 78f, 82f, 46f, 70f); d.poly(SUN, 32f, 28f, 62f, 40f, 84f, 72f, 56f, 48f); d.disc(36f, 42f, 8f, 0xFFFFFF) }
+            Gift.SOCK -> { d.poly(CORAL, 32f, 8f, 66f, 8f, 66f, 56f, 90f, 76f, 84f, 94f, 52f, 94f, 32f, 70f); d.box(30f, 6f, 68f, 20f, CREAM, 4f); d.line(CREAM, 7f, 34f, 34f, 64f, 34f); d.line(CREAM, 7f, 34f, 50f, 64f, 50f); d.poly(SUN, 90f, 76f, 84f, 94f, 66f, 94f, 74f, 64f) }
+            Gift.SPRING -> { d.line(0x7E89AD, 8f, 26f, 90f, 76f, 78f, 26f, 66f, 76f, 54f, 26f, 42f, 76f, 30f, 26f, 18f); d.line(0xE3E8FF, 3f, 26f, 88f, 76f, 76f); d.line(0xE3E8FF, 3f, 26f, 64f, 76f, 52f); d.line(0xE3E8FF, 3f, 26f, 40f, 76f, 28f) }
+        }
     }
 
     private fun puff(c: Canvas, p: Puff) {

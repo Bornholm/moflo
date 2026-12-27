@@ -11,6 +11,7 @@ import org.moflo.core.*
 object Debug {
     var guest: Card? = null
     var game: Game? = null
+    var idea: Idea? = null
     /** Une main robot joue aux mini-jeux. */
     var auto = false
 
@@ -34,6 +35,11 @@ object Debug {
             i.getStringExtra("activity")?.let { life.activity = Activity.valueOf(it); life.until = now + HOUR }
             home.replace(brain)
         }
+        // Le lien : --ef trust .8 --es salute TAP,TAP,UP --es idea GIFT --es found KEY,SOCK
+        if (i.hasExtra("trust")) home.tell { life.trust = i.getFloatExtra("trust", 0f).toDouble() }
+        i.getStringExtra("salute")?.let { s -> home.tell { life.salute = s.split(',').map(Stroke::valueOf) } }
+        i.getStringExtra("found")?.let { s -> home.tell { s.split(',').forEach { life.treasures[Gift.valueOf(it).ordinal] = 1.0 } } }
+        i.getStringExtra("idea")?.let { idea = Idea.valueOf(it) }
         if (i.hasExtra("auto")) auto = i.getBooleanExtra("auto", false)
         i.getStringExtra("game")?.let { game = Game.valueOf(it) }
         i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(seed(it), 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }

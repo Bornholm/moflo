@@ -4,6 +4,7 @@ package org.moflo.core
 enum class Say {
     BIRTH, HELLO, MISSED, WAITED, MORNING, EVENING, SLEEPING, YUM, FAVORITE, YUCK, FULL, GAME, WHIM, PROUD, LOVED,
     HOW, NAME, COMFORT, JOY, LATER, GOODNIGHT, THANKS, YES, NO, SCOLDED, BYE, STAY, HELP, TOPIC_NEW, TOPIC_OLD, ASK, TRICK_NO, PRAISED, UNKNOWN, HUNGRY,
+    CARRIED, HELD, DIZZY, SLIDE, GIFT, TAKEN, KEPT, BRING, GLASS, FIVE, CLAP, SALUTE, SALUTED, LEARNING, LEARNED,
 }
 
 /** Une question que la créature pose, et ce qu'elle attend. */
@@ -27,7 +28,7 @@ class Speech(private val lang: Lang) {
         last = text
         text = text.replace("{name}", life.sheet.name).replace("{topic}", topic?.let { name(it) } ?: "").let { t -> val i = t.indexOfFirst { it.isLetter() }; if (i < 0) t else t.replaceRange(i, i + 1, t[i].uppercase()) }
         if (life.stage == Stage.GROWN && say !in GRAVE && random * 97 % 1 < .3) text = habit(text, life.sheet.temper)
-        return Line(text, when (say) { Say.HUNGRY -> Offer.FOOD; Say.ASK, Say.TOPIC_OLD -> Offer.TALK; else -> Offer.NONE })
+        return Line(text, when (say) { Say.HUNGRY -> Offer.FOOD; Say.ASK, Say.TOPIC_OLD -> Offer.TALK; Say.BRING -> Offer.PLAY; else -> Offer.NONE })
     }
 
     /** Un tic de langage selon le caractère. */
@@ -39,7 +40,7 @@ class Speech(private val lang: Lang) {
 
     private fun babble(s: Sheet, say: Say, random: Double): String {
         val a = s.name.take(2).lowercase(); val b = s.name.drop(2).take(2).lowercase()
-        val end = when (say) { Say.HOW, Say.ASK, Say.UNKNOWN, Say.WHIM, Say.HUNGRY, Say.NAME -> " ?"; Say.SLEEPING, Say.COMFORT, Say.GOODNIGHT, Say.STAY -> "…"; else -> " !" }
+        val end = when (say) { Say.HOW, Say.ASK, Say.UNKNOWN, Say.WHIM, Say.HUNGRY, Say.NAME, Say.BRING, Say.SALUTE -> " ?"; Say.SLEEPING, Say.COMFORT, Say.GOODNIGHT, Say.STAY, Say.HELD, Say.DIZZY -> "…"; else -> " !" }
         val r = Rng((random * 1e6).toInt())
         val w = List(1 + r.int(2)) { List(1 + r.int(3)) { if (r.next() < .6) a else b }.joinToString("") }.joinToString(" ")
         val t = if (lang == Lang.FR) w + end else w + end.trim()
@@ -49,6 +50,7 @@ class Speech(private val lang: Lang) {
     fun name(t: Topic) = topics.getValue(lang)[t.ordinal]
     fun name(t: Trick) = tricks.getValue(lang)[t.ordinal]
     fun name(f: Food) = foods.getValue(lang)[f.ordinal]
+    fun name(g: Gift) = gifts.getValue(lang)[g.ordinal]
     fun name(z: Zone) = zones.getValue(lang)[z.ordinal]
     fun temper(t: String) = tempers.getValue(lang)[Catalog.tempers.indexOf(t)]
 
@@ -71,6 +73,12 @@ class Speech(private val lang: Lang) {
                 Game.BOXES -> t("Retrouvé $n fois de suite sous les cartons.", "Found $n times in a row under the boxes.", "Lo encontraste $n veces seguidas bajo las cajas.")
                 Game.ECHO -> t("Une suite de $n gestes, sans se tromper.", "A chain of $n moves, no mistakes.", "Una serie de $n gestos, sin error.")
             } }
+            Event.GIFT -> name(Gift.valueOf(m.arg)).let { t("T’a offert $it.", "Gave you $it.", "Te regaló $it.") }
+            Event.FIRST -> when (First.valueOf(m.arg)) {
+                First.HAND -> t("S’est blotti dans ta main. Une première.", "Snuggled up in your hand. A first.", "Se acurrucó en tu mano. Por primera vez.")
+                First.NAP -> t("S’est endormi dans ta main.", "Fell asleep in your hand.", "Se durmió en tu mano.")
+                First.SALUTE -> t("A appris votre salut secret.", "Learned your secret handshake.", "Aprendió su saludo secreto.")
+            }
             Event.STAGE -> if (m.arg == Stage.KID.name) t("A dit ses premiers mots.", "Said the first words.", "Dijo sus primeras palabras.") else t("A bien grandi.", "Is all grown up.", "Ya creció.")
         }
     }
@@ -79,7 +87,7 @@ class Speech(private val lang: Lang) {
 
     private companion object {
         /** Jamais de tic de langage ici : on ne plaisante pas avec la tristesse de quelqu'un. */
-        val GRAVE = setOf(Say.COMFORT, Say.SCOLDED, Say.SLEEPING, Say.HELP, Say.NAME, Say.GOODNIGHT)
+        val GRAVE = setOf(Say.COMFORT, Say.SCOLDED, Say.SLEEPING, Say.HELP, Say.NAME, Say.GOODNIGHT, Say.HELD)
         fun row(s: String) = s.split('|')
         val topics = mapOf(
             Lang.FR to row("la musique|le sport|les jeux vidéo|les animaux|le dessin|l’espace|la cuisine|l’école|les films|les livres|la nature|la mode|la danse|la mer|la science|les copains"),
@@ -95,6 +103,11 @@ class Speech(private val lang: Lang) {
             Lang.FR to row("la fraise|la carotte|le cookie|le fromage|la soupe|la pastèque"),
             Lang.EN to row("strawberry|carrot|cookie|cheese|soup|watermelon"),
             Lang.ES to row("la fresa|la zanahoria|la galleta|el queso|la sopa|la sandía"),
+        )
+        val gifts = mapOf(
+            Lang.FR to row("un caillou|une feuille|une plume|un coquillage|un bouton|un gland|une clé|une bille|une chaussette|un ressort"),
+            Lang.EN to row("a pebble|a leaf|a feather|a shell|a button|an acorn|a key|a marble|a sock|a spring"),
+            Lang.ES to row("una piedrita|una hoja|una pluma|una concha|un botón|una bellota|una llave|una canica|un calcetín|un resorte"),
         )
         val zones = mapOf(Lang.FR to row("sur la tête|sur la joue|sur le ventre|dans le dos"), Lang.EN to row("on the head|on the cheek|on the belly|on the back"), Lang.ES to row("en la cabeza|en la mejilla|en la pancita|en la espalda"))
         val tempers = mapOf(Lang.FR to row("taquin|rêveur|gourmand|timide|curieux|grognon"), Lang.EN to row("a bit of a tease|a dreamer|always hungry|shy|curious|grumpy"), Lang.ES to row("de broma fácil|de cabeza en las nubes|de buen diente|de carácter tímido|de naturaleza curiosa|de mal genio"))
@@ -149,6 +162,21 @@ class Speech(private val lang: Lang) {
                 PRAISED = Hihi !|Oui, moi ! // Arrête, je vais devenir insupportable.|Dis-le encore ?
                 UNKNOWN = Hein ?|Oh ? // Je n’ai pas tout compris, mais j’aime ta voix.|Hmm. Je vais y réfléchir sur le tapis.|Continue, je t’écoute.
                 HUNGRY = Faim !|Goûter ? // Mon ventre fait des phrases.|Un petit goûter ? Juste une idée.
+                CARRIED = Haut !|Oh oh ! // Hé ! Préviens, la prochaine fois.|C’est haut, ici. C’est très haut.|Doucement, je suis fragile. Enfin, un peu.
+                HELD = Bien, là.|Chaud. // On est bien, dans ta main.|Je pourrais vivre ici.|Ne me repose pas tout de suite.
+                DIZZY = Tourne…|Ouh là. // Je vois trois toi. Ils sont tous sympas.|La chambre tourne. Dis-lui d’arrêter.|Encore ? Non. Si. Non.
+                SLIDE = Ça glisse !|Hééé ! // Qui a penché ma chambre ?|Je maîtrise. Je ne maîtrise rien.|Le sol se moque de moi.
+                GIFT = Pour toi !|Tiens ! // Tiens, c’est pour toi. Je l’ai trouvé en chemin.|J’ai gardé ça pour toi.|Regarde. Le plus beau du monde.
+                TAKEN = À toi !|Oui ! // Prends-en soin. C’est une pièce rare.|Je savais que ça te plairait.
+                KEPT = Plus tard. // Pas grave, je te le garde.|Je le mets de côté pour toi.
+                BRING = Balle ?|On joue ? // La balle s’ennuyait. Moi aussi, un peu.|Une petite partie ? Je te laisse commencer.
+                GLASS = Toc toc !|Toi ! // Toc toc. Il y a quelqu’un ?|Je te vois. Tu me vois ?|C’est grand, chez toi.
+                FIVE = Tope là !|Là ! // Tope là !|Allez, dans la patte.
+                CLAP = Paf !|Oui ! // Ça, c’est de l’équipe.|Aïe. Encore.
+                SALUTE = Notre truc ? // Tu te souviens de notre salut ?|Attends. D’abord, notre salut.
+                SALUTED = Notre truc ! // Personne d’autre ne le connaît.|Parfait. Digne de nous.|C’est bien toi.
+                LEARNING = Montre ! // Montre-moi. Je retiens tout. Enfin, presque.
+                LEARNED = Je sais ! // C’est noté. Rien qu’à nous.
                 """,
             ),
             Lang.EN to table(
@@ -188,6 +216,21 @@ class Speech(private val lang: Lang) {
                 PRAISED = Hehe!|Yes, me! // Stop, I’ll become unbearable.|Say it again?
                 UNKNOWN = Huh?|Oh? // I didn’t get all of it, but I like your voice.|Hmm. I’ll think about it on the rug.|Go on, I’m listening.
                 HUNGRY = Hungry!|Snack? // My belly is making speeches.|A little snack? Just an idea.
+                CARRIED = High!|Uh oh! // Hey! Warn me next time.|It’s high up here. Very high.|Careful, I’m fragile. Well, a bit.
+                HELD = Nice here.|Warm. // It’s nice in your hand.|I could live here.|Don’t put me down just yet.
+                DIZZY = Spinning…|Whoa. // I see three of you. They’re all nice.|The room is spinning. Tell it to stop.|Again? No. Yes. No.
+                SLIDE = Slippy!|Heyyy! // Who tilted my room?|I’m in control. I’m not in control.|The floor is making fun of me.
+                GIFT = For you!|Here! // Here, this is for you. I found it on the way.|I saved this for you.|Look. The best one in the world.
+                TAKEN = Yours!|Yes! // Take care of it. It’s a rare piece.|I knew you’d like it.
+                KEPT = Later. // No worries, I’ll keep it for you.|I’m putting it aside for you.
+                BRING = Ball?|Play? // The ball was bored. So was I, a little.|Quick game? You start.
+                GLASS = Knock knock!|You! // Knock knock. Anyone there?|I can see you. Can you see me?|It’s big, where you live.
+                FIVE = High five!|Here! // High five!|Come on, right on the paw.
+                CLAP = Smack!|Yes! // Now that’s teamwork.|Ouch. Again.
+                SALUTE = Our thing? // Do you remember our handshake?|Wait. Our handshake first.
+                SALUTED = Our thing! // Nobody else knows it.|Perfect. Worthy of us.|It really is you.
+                LEARNING = Show me! // Show me. I remember everything. Well, almost.
+                LEARNED = Got it! // Noted. Just between us.
                 """,
             ),
             Lang.ES to table(
@@ -227,6 +270,21 @@ class Speech(private val lang: Lang) {
                 PRAISED = ¡Jiji!|¡Sí, yo! // Ya, que me voy a poner insoportable.|¿Me lo repites?
                 UNKNOWN = ¿Eh?|¿Oh? // No entendí todo, pero me gusta tu voz.|Mmm. Lo voy a pensar en la alfombra.|Sigue, te escucho.
                 HUNGRY = ¡Hambre!|¿Merienda? // Mi panza está dando discursos.|¿Algo de comer? Es solo una idea.
+                CARRIED = ¡Alto!|¡Oh, oh! // ¡Oye! Avísame la próxima vez.|Qué alto está esto. Muy alto.|Con cuidado, soy frágil. Bueno, un poco.
+                HELD = Aquí, bien.|Calientito. // Qué bien se está en tu mano.|Podría vivir aquí.|No me bajes todavía.
+                DIZZY = Da vueltas…|Uy. // Veo tres como tú. Todos me caen bien.|El cuarto da vueltas. Dile que pare.|¿Otra vez? No. Sí. No.
+                SLIDE = ¡Resbala!|¡Eeeh! // ¿Quién inclinó mi cuarto?|Tengo el control. No tengo el control.|El piso se burla de mí.
+                GIFT = ¡Para ti!|¡Toma! // Toma, es para ti. Lo encontré en el camino.|Te guardé esto.|Mira. Lo más bonito del mundo.
+                TAKEN = ¡Tuyo!|¡Sí! // Cuídalo. Es una pieza única.|Sabía que te iba a gustar.
+                KEPT = Luego. // No importa, te lo guardo.|Lo aparto para ti.
+                BRING = ¿Pelota?|¿Jugamos? // La pelota se aburría. Yo también, un poco.|¿Un partidito? Empieza tú.
+                GLASS = ¡Toc toc!|¡Tú! // Toc toc. ¿Hay alguien?|Te veo. ¿Tú me ves?|Qué grande es tu mundo.
+                FIVE = ¡Choca!|¡Aquí! // ¡Choca esos cinco!|Dale, en la patita.
+                CLAP = ¡Paf!|¡Sí! // Eso es trabajo en equipo.|Ay. Otra vez.
+                SALUTE = ¿Lo nuestro? // ¿Te acuerdas de nuestro saludo?|Espera. Primero, nuestro saludo.
+                SALUTED = ¡Lo nuestro! // Nadie más lo conoce.|Perfecto. Digno de nosotros.|Sí eres tú.
+                LEARNING = ¡A ver! // Enséñame. Me acuerdo de todo. Bueno, casi.
+                LEARNED = ¡Ya sé! // Anotado. Solo entre nosotros.
                 """,
             ),
         )

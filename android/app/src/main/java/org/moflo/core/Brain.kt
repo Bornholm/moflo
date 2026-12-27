@@ -163,7 +163,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     /** Une caresse. Rend le ressenti, et le tour encouragé s'il y en a un. */
     fun pet(zone: Zone, now: Long): Pair<Feeling, Trick?> {
         val l = life
-        l.petting[zone.ordinal] += 1.0
+        l.petting[zone.ordinal] += 1.0; l.trust(.004)
         val loved = favorite[zone.ordinal] + min(.4, l.petting[zone.ordinal] / 40)
         if (asleep()) {
             // On peut caresser une créature endormie sans la réveiller, sauf si elle dormait à peine.
@@ -208,7 +208,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         val l = life
         val t = taste(f)
         val first = l.meals[f.ordinal] == .0
-        l.meals[f.ordinal] += 1.0
+        l.meals[f.ordinal] += 1.0; l.trust(.008)
         if (first) l.remember(Event.TASTED, (if (t > .3) "+" else if (t < -.4) "-" else "=") + f.name, now)
         val full = l.hunger < .12
         l.hunger = (l.hunger - .35).coerceAtLeast(.0)
@@ -220,7 +220,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     fun play(now: Long): Feeling {
         if (asleep()) { wake(now); return Feeling.SURPRISED }
         val l = life
-        if (l.boredom > .25) l.moments++
+        if (l.boredom > .25) { l.moments++; l.trust(.006) }
         l.boredom *= .7
         l.fatigue = min(1.0, l.fatigue + .02)
         l.activity = Activity.BALL
@@ -237,13 +237,65 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     /** Fin de partie. Vrai si c'est un record. */
     fun played(g: Game, score: Int, now: Long): Boolean {
         val l = life; val i = g.ordinal
-        l.played[i] += 1.0
+        l.played[i] += 1.0; l.trust(.012)
         if (l.boredom > .25) l.moments++
         l.boredom *= .5; l.longing *= .8
         l.fatigue = min(1.0, l.fatigue + .03)
         val record = score > l.best[i]
         if (record) { l.best[i] = score.toDouble(); if (score >= 3) l.remember(Event.RECORD, "${g.name}:$score", now) }
         return record
+    }
+
+    // ---- Le lien ----
+
+    /** Combien de secondes il gigote avant de se laisser porter. */
+    val fidget get() = 5.5 * (1 - life.trust) * (when (life.sheet.temper) { "timide" -> 1.35; "grognon" -> 1.2; else -> 1.0 }) - .4
+
+    /** Il s'est blotti dans la main. */
+    fun held(now: Long): Boolean { life.longing *= .6; life.trust(.025); life.moments++; return life.first(First.HAND, now) }
+    /** Il s'y est endormi. */
+    fun dozed(now: Long): Boolean { life.fatigue *= .8; life.trust(.03); return life.first(First.NAP, now) }
+
+    /** Vrai s'il a de quoi faire un cadeau. */
+    fun found(now: Long) = now - life.gaveAt >= FIND
+
+    /** Ce qu'il a trouvé : d'abord ce que tu n'as pas encore. */
+    fun gift(): Gift {
+        val fresh = Gift.entries.filter { life.treasures[it.ordinal] == .0 }.ifEmpty { Gift.entries.toList() }
+        return fresh[Rng("${life.sheet.seed}/cadeau/${life.treasures.sum().toInt()}").int(fresh.size)]
+    }
+
+    fun accept(g: Gift, now: Long) {
+        life.treasures[g.ordinal] += 1.0; life.gaveAt = now
+        life.trust(.03); life.moments++; life.longing *= .8
+        life.remember(Event.GIFT, g.name, now)
+    }
+    /** Pas maintenant : il le garde, et le proposera plus tard. */
+    fun keep(now: Long) { life.gaveAt = now - FIND + 40 * MINUTE }
+
+    fun invent(salute: List<Stroke>, now: Long) { life.salute = salute; life.salutedAt = now; life.trust(.04); life.moments += 2; life.first(First.SALUTE, now) }
+
+    fun saluted(now: Long) {
+        // Le lien vient des retrouvailles, pas de la répétition.
+        if (now - life.salutedAt > HOUR) { life.trust(.03); life.moments++ }
+        life.salutedAt = now; life.longing *= .8
+    }
+    fun met() { life.trust(.006); life.longing *= .85 }
+
+    /** Ce qu'il a envie de te proposer. [random] de 0 à 1. */
+    fun idea(now: Long, random: Double): Idea? {
+        if (asleep()) return null
+        val l = life
+        val w = mapOf(
+            Idea.GIFT to if (found(now)) 6.0 else .0,
+            Idea.BOWL to if (l.hunger > .5) 2 * l.hunger * (.6 + temper.greedy) else .0,
+            Idea.BALL to if (l.boredom > .3 && l.fatigue < .8) 1.6 * l.boredom * (.6 + temper.playful) else .0,
+            Idea.SALUTE to if (l.salute.isNotEmpty() && now - l.salutedAt > HOUR) 1.6 else .0,
+            Idea.FIVE to .35 + .5 * l.trust,
+            Idea.GLASS to .3 + .4 * temper.social + .3 * l.trust,
+        )
+        var x = random * w.values.sum()
+        return w.entries.first { x -= it.value; x <= 0 && it.value > 0 }.key
     }
 
     /** Un sujet abordé. Vrai quand il devient un centre d'intérêt. */
@@ -299,6 +351,8 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
     companion object {
         const val STEP = 5 * MINUTE
         const val PRAISE = 8_000L
+        /** Le temps qu'il lui faut pour dénicher un cadeau. */
+        const val FIND = 3 * HOUR
         private val RULE_NAMES = Activity.entries.associateWith { if (it == Activity.DANCE) "dance_act" else it.name.lowercase() }
         private val FUN = setOf(Activity.BALL, Activity.DANCE, Activity.STUDY, Activity.DRAW, Activity.SING)
         private val TOLD = setOf(Activity.WINDOW, Activity.SING, Activity.DANCE, Activity.BALL, Activity.STUDY, Activity.WAIT, Activity.DRAW, Activity.DOZE)

@@ -235,11 +235,25 @@ fun FoodIcon(food: Food, size: Dp) {
     Image(image, null, Modifier.size(size))
 }
 
+@Composable
+fun GiftIcon(gift: org.moflo.core.Gift, size: Dp) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val image = remember(gift, px) { Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.scale(px / 100f, px / 100f); Decor.gift(c, gift) }.asImageBitmap() }
+    Image(image, null, Modifier.size(size))
+}
+
 /** Le ronronnement : une vibration très douce, tant que la main caresse. */
 class Purring(context: Context) {
     @Suppress("DEPRECATION")
     private val v = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     private var on = false
+
+    /** Une petite secousse nette : on l'a prise en main, on a tapé dans sa patte. */
+    fun tap() {
+        val v = v?.takeIf { it.hasVibrator() } ?: return
+        on = false
+        try { if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(22, VibrationEffect.DEFAULT_AMPLITUDE)) else @Suppress("DEPRECATION") v.vibrate(22) } catch (_: RuntimeException) {}
+    }
 
     fun set(want: Boolean) {
         if (want == on) return

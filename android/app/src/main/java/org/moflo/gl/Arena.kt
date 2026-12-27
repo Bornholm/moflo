@@ -7,9 +7,9 @@ import kotlin.math.min
 
 /** Un mini-jeu, dans la même chambre. Une partie par scène : rejouer appelle [restart]. */
 class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) : Scene(cue) {
-    private class Self(val sheet: Sheet, val growth: Growth, val worn: Set<Accessory>, val emblem: Topic?, val mood: Double, val skill: Double, val known: List<Trick>, val topics: List<Topic>)
+    private class Self(val sheet: Sheet, val growth: Growth, val worn: Set<Accessory>, val emblem: Topic?, val mood: Double, val skill: Double, val known: List<Trick>, val topics: List<Topic>, val found: List<Gift>)
 
-    private val self = home.ask { begin(System.currentTimeMillis()); Self(life.sheet, life.growth, life.worn.toSet(), life.interests.firstOrNull().takeIf { life.stage == Stage.GROWN }, mood, skill(game), life.known, life.interests) }!!
+    private val self = home.ask { begin(System.currentTimeMillis()); Self(life.sheet, life.growth, life.worn.toSet(), life.interests.firstOrNull().takeIf { life.stage == Stage.GROWN }, mood, skill(game), life.known, life.interests, life.found) }!!
     private var actor = Actor(self.sheet)
     private var body: Gl.Body? = null
     private var toy: Gl.Solid? = null
@@ -40,7 +40,7 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
 
     override fun resize(gl: Gl, w: Int, h: Int) {
         frame = if (game == Game.BOXES) Frame(w, h, min(w / (3 * wide + .75).toFloat(), h / 6.2f)) else Frame(w, h)
-        gl.background(Decor.room(frame, Clock.LOCAL.hour(System.currentTimeMillis()), self.topics))
+        gl.background(Decor.room(frame, Clock.LOCAL.hour(System.currentTimeMillis()), self.topics, self.found))
     }
 
     override fun stop() { body = null; toy = null; crates = emptyList() }
@@ -61,6 +61,7 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
             Game.ECHO -> echo = EchoGame(a, known, random).also { g -> g.onScore = ::won; g.onOver = { tell(Cue.Over) }; g.onTurn = { tell(Cue.Turn(it)) }; g.onMove = { tell(Cue.Move(it)) } }
         }
         repeat(20) { a.update(.033) }
+        a.noise = { tell(Cue.Heard(it)) }
     }
 
     /** La fin : fière d'un record, sinon juste contente d'avoir joué. */

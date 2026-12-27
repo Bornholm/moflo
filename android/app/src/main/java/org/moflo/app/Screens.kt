@@ -54,7 +54,9 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.moflo.core.*
 import org.moflo.gl.Cue
 import org.moflo.gl.Yard
@@ -103,6 +105,15 @@ fun BookScreen(home: Home, back: () -> Unit) {
                 if (lines.isNotEmpty()) Text(lines.joinToString(" "), style = MaterialTheme.typography.bodyMedium)
                 if (v.known.isEmpty()) Text(stringResource(R.string.learned_none), style = MaterialTheme.typography.bodyMedium)
                 else Tags { for (t in v.known) Tag(speech.name(t).replaceFirstChar { it.uppercase() }, Mint) }
+            }
+            Section(R.string.treasures) {
+                val found = v.life.found
+                if (found.isEmpty()) Text(stringResource(R.string.treasures_none), style = MaterialTheme.typography.bodyMedium)
+                else Tags { for (g in found) Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    GiftIcon(g, 52.dp)
+                    val n = v.life.treasures[g.ordinal].toInt()
+                    Text(speech.name(g) + if (n > 1) " ×$n" else "", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                } }
             }
             Section(R.string.interests) {
                 if (v.topics.isEmpty()) Text(stringResource(R.string.interests_none), style = MaterialTheme.typography.bodyMedium)
@@ -209,7 +220,45 @@ fun ShowScreen(home: Home, back: () -> Unit, scan: () -> Unit) {
         Text(stringResource(R.string.show_help), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         BigButton(stringResource(R.string.scan), onClick = scan)
+        Spacer(Modifier.height(10.dp))
+        var give by remember { mutableStateOf(false) }
+        TextButton({ give = true }) { Text(stringResource(R.string.give), style = MaterialTheme.typography.bodyLarge) }
+        if (give) GiveDialog { give = false }
     }
+}
+
+/** Donner l'application à un ami qui ne l'a pas. */
+@Composable
+private fun GiveDialog(close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val possible = remember { Share.possible(context) }
+    fun send(zip: Boolean) {
+        busy = true; failed = false
+        scope.launch {
+            val file = withContext(Dispatchers.IO) { runCatching { Share.prepare(context, zip) }.onFailure { Log.e("moflo", "partage", it) }.getOrNull() }
+            busy = false
+            if (file != null && Share.send(context, file)) close() else failed = true
+        }
+    }
+    AlertDialog(
+        onDismissRequest = close, containerColor = Cream,
+        title = { Text(stringResource(R.string.give_title), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (possible) {
+                    BigButton(stringResource(R.string.give_quick), color = Sun, ink = Ink, enabled = !busy) { send(false) }
+                    Text(stringResource(R.string.give_quick_about), style = MaterialTheme.typography.bodyMedium)
+                    BigButton(stringResource(R.string.give_bluetooth), color = Pale, ink = Ink, enabled = !busy) { send(true) }
+                    Text(stringResource(R.string.give_bluetooth_about), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(if (failed) R.string.give_failed else R.string.give_note), style = MaterialTheme.typography.bodySmall)
+                } else Text(stringResource(R.string.give_store), style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = { TextButton(close) { Text(stringResource(R.string.care_close), style = MaterialTheme.typography.labelLarge) } },
+    )
 }
 
 @Composable
@@ -291,7 +340,8 @@ fun YardScreen(home: Home, guest: Card, done: () -> Unit) {
     val yard = remember {
         Yard(meeting) { c ->
             when (c) {
-                is Cue.Beat -> voices[if (c.first) 0 else 1].let { v -> when (c.act) { Act.LAUGH, Act.JUMP, Act.WAVE -> v.feel(Feeling.DELIGHT); Act.SNIFF, Act.HIDE -> v.feel(Feeling.CURIOUS); Act.SING, Act.SHARE -> v.speak("la la la la la", .9); Act.SPIN, Act.DANCE, Act.ROLL -> v.feel(Feeling.PLEASED); else -> {} } }
+                is Cue.Beat -> voices[if (c.first) 0 else 1].let { v -> when (c.act) { Act.WAVE -> v.feel(Feeling.DELIGHT); Act.HIDE -> v.feel(Feeling.CURIOUS); Act.SHARE -> v.speak("lapi doumé, tika lou", .9); else -> {} } }
+                is Cue.Heard -> voices[if (c.first) 0 else 1].noise(c.noise)
                 is Cue.Over -> over = true
                 else -> {}
             }

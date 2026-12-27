@@ -51,9 +51,10 @@ fun GameScreen(home: Home, game: Game, done: () -> Unit) {
         Arena(home, game) { c ->
             when (c) {
                 is Cue.Score -> { score = c.points; if (game != Game.PASS) voice.feel(Feeling.DELIGHT); if (c.points % 5 == 0) say(Say.GAME) }
-                is Cue.Kick -> voice.tick(c.hard)
+                is Cue.Kick -> voice.noise(if (c.hard) Noise.HEADER else Noise.KICK)
                 is Cue.Missed -> voice.feel(Feeling.SURPRISED)
-                is Cue.Knock -> voice.tick(false)
+                is Cue.Knock -> voice.noise(Noise.WHOOSH)
+                is Cue.Heard -> if (game != Game.ECHO || !c.noise.mouth) voice.noise(c.noise)
                 is Cue.Move -> { lit = c.index; litAt++; voice.tone(c.index) }
                 is Cue.Turn -> yours = c.yours
                 is Cue.Over -> {
