@@ -201,7 +201,7 @@ fun ShowScreen(home: Home, back: () -> Unit, scan: () -> Unit) {
         Row(Modifier.fillMaxWidth()) { RoundIcon(R.drawable.ic_back, stringResource(R.string.back), size = 48.dp, onClick = back) }
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.show_title, name), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.fillMaxWidth())
-        Portrait(card, 150.dp, null, look = Look.HAPPY)
+        Portrait(card, 116.dp, null, look = Look.HAPPY)
         Box(Modifier.offset(y = (-10).dp).widthIn(max = 300.dp).fillMaxWidth(.8f).aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(Color.White).padding(12.dp)) {
             Image(remember { qr(card.encode()).asImageBitmap() }, stringResource(R.string.code, name), Modifier.fillMaxSize(), filterQuality = FilterQuality.None)
         }
@@ -299,7 +299,7 @@ fun YardScreen(home: Home, guest: Card, done: () -> Unit) {
     }
     val a = meeting.a.sheet.name; val b = meeting.b.sheet.name
     Box(Modifier.fillMaxSize()) {
-        GlView(yard, { _, _, _ -> }, Modifier.fillMaxSize())
+        GlView(yard, { _, _, _ -> }, Modifier.fillMaxSize(), cover = Color(0xFF9FDCF5))
         Text(stringResource(R.string.yard_title, a, b), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp))
         if (over) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(Cream).navigationBarsPadding().padding(24.dp),

@@ -55,8 +55,14 @@ private fun hump(t: Double, edge: Double = .25) = min(ease(t / edge), ease((1 - 
 private class Spring(var value: Double = .0, private val stiff: Double = 90.0, private val damp: Double = 13.0) {
     var speed = .0
     fun to(goal: Double, dt: Double): Double {
-        speed += ((goal - value) * stiff - speed * damp) * dt
-        value += speed * dt
+        // Par petits pas : à dix images par seconde, un seul grand pas ferait diverger le ressort.
+        var left = dt
+        while (left > 0) {
+            val d = min(left, .012)
+            speed += ((goal - value) * stiff - speed * damp) * d
+            value += speed * d
+            left -= d
+        }
         return value
     }
 }

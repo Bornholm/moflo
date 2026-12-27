@@ -74,6 +74,10 @@ fun App() {
     if (!born) { EggScreen(home) { born = true }; return }
     BackHandler(screen != Screen.HOME || guest != null) { if (guest != null) guest = null else screen = if (screen == Screen.SCAN) Screen.SHOW else Screen.HOME }
     val card = guest
+    // Les icônes du système restent lisibles sur les écrans clairs.
+    val window = (LocalContext.current as? android.app.Activity)?.window
+    val light = card != null || screen == Screen.BOOK || screen == Screen.SHOW
+    SideEffect { window?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } } }
     when {
         card != null -> YardScreen(home, card) { guest = null; screen = Screen.HOME }
         screen == Screen.BOOK -> BookScreen(home) { screen = Screen.HOME }
@@ -241,8 +245,12 @@ fun RoomScreen(home: Home, go: (Screen) -> Unit) {
 
     BackHandler(panel != Panel.NONE) { panel = Panel.NONE; loop?.post { room.listen(false) } }
     val label = sheet.name
+    // Le clavier monte : la chambre monte avec lui, la créature reste visible.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val keyboard = WindowInsets.ime.getBottom(density)
+    val lift = if (panel == Panel.TALK) maxOf(keyboard, with(density) { 70.dp.roundToPx() }) else 0
     Box(Modifier.fillMaxSize().background(Ink)) {
-        GlView(room, { t, x, y -> room.touch(t, x, y) }, Modifier.fillMaxSize().semantics { contentDescription = label }, ready = { loop = it })
+        GlView(room, { t, x, y -> room.touch(t, x, y) }, Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, -lift) }.semantics { contentDescription = label }, ready = { loop = it })
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val top = maxHeight * .07f
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -302,7 +310,7 @@ private fun TalkPanel(name: String, tricks: List<Trick>, speech: Speech, lang: L
     fun send() { val t = text.trim(); if (t.isNotEmpty()) { text = ""; onText(t) } }
     fun listen() { note = R.string.listening; ears.listen { heard -> note = if (heard == null) R.string.mic_failed else null; heard?.let(onText) } }
     val allow = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) listen() }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Cream).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (tricks.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in tricks) Tag(speech.name(t).replaceFirstChar { it.uppercase() }, Mint) { onTrick(t) }
         }

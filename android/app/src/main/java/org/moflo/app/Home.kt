@@ -33,9 +33,7 @@ class Home private constructor(private val context: Context) {
     val born: Boolean @Synchronized get() = brain != null
 
     /** L'œuf garde la même créature jusqu'à l'éclosion, même si l'on quitte l'application. */
-    val egg: Sheet by lazy {
-        Sheet.of(prefs.getString("egg", null) ?: Sheet.freshSeed().also { prefs.edit().putString("egg", it).apply() })
-    }
+    val egg: Sheet get() = Sheet.of(prefs.getString("egg", null) ?: Sheet.freshSeed().also { prefs.edit().putString("egg", it).apply() })
 
     @Synchronized
     fun hatch() {
@@ -43,6 +41,10 @@ class Home private constructor(private val context: Context) {
         brain = Brain(Life(egg, System.currentTimeMillis()).apply { remember(org.moflo.core.Event.BORN) })
         save()
     }
+
+    /** Essais seulement : revenir à l'œuf. */
+    @Synchronized
+    fun unhatch() { if (BuildConfig.DEBUG) { brain = null; prefs.edit().remove("life").remove("egg").apply() } }
 
     /** Essais seulement. */
     @Synchronized
@@ -77,6 +79,11 @@ class Home private constructor(private val context: Context) {
         if (kept?.getOrNull(0) == day.toString()) org.moflo.core.Card.decode(kept[1])?.takeIf { it.seed == b.life.sheet.seed }?.let { return it }
         return org.moflo.core.Card.of(b.life).also { prefs.edit().putString("card", "$day ${it.encode()}").apply() }
     }
+
+    /** Ce téléphone a besoin de moins de pixels : retenu pour ne pas le remesurer à chaque écran. */
+    var modest: Boolean
+        get() = prefs.getBoolean("modest", false)
+        set(v) = prefs.edit().putBoolean("modest", v).apply()
 
     /** Les gestes déjà expliqués une fois. */
     fun first(hint: String): Boolean = !prefs.getBoolean("seen.$hint", false).also { if (!it) prefs.edit().putBoolean("seen.$hint", true).apply() }

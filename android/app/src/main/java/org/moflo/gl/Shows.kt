@@ -443,12 +443,12 @@ class Yard(private val meeting: Encounter, cue: (Cue) -> Unit) : Scene(cue) {
     override fun start(gl: Gl) {
         bodies = listOf(meeting.a, meeting.b).map { gl.Body(it.sheet, Growth(it.age / 100.0), it.worn, null) }
         if (clock < 0) {
-            actors[0].place(-2.2, .25); actors[1].place(2.2, .25)
+            actors[0].place(-2.6, .25); actors[1].place(2.6, .25)
         }
         actors.forEachIndexed { i, a -> a.emit = { p -> val (x, y) = over(a, bodies[i]); puff(p, x, y) }; a.mood = .4 + .6 * meeting.affinity }
     }
 
-    override fun resize(gl: Gl, w: Int, h: Int) { frame = Frame(w, h, min(w / 4.1f, h / 6.2f), w / 2f, .76f, .12f); gl.background(Decor.yard(frame)) }
+    override fun resize(gl: Gl, w: Int, h: Int) { frame = Frame(w, h, min(w / 4.7f, h / 6.4f), w / 2f, .76f, .12f); gl.background(Decor.yard(frame)) }
 
     override fun frame(gl: Gl, dt: Double) {
         time += dt; clock += dt
@@ -465,7 +465,7 @@ class Yard(private val meeting: Encounter, cue: (Cue) -> Unit) : Scene(cue) {
         val a = actors[if (b.first) 0 else 1]
         val s = if (b.first) -1 else 1
         when (b.act) {
-            Act.ARRIVE -> a.goTo(s * .78, .25, 1.6)
+            Act.ARRIVE -> a.goTo(s * .98, .25, 1.6)
             Act.NAP -> a.asleep = true
             else -> { a.asleep = false; Clip.of(b.act)?.let(a::now) }
         }

@@ -26,7 +26,7 @@ class Speech(private val lang: Lang) {
         var text = free[(random * free.size).toInt().coerceIn(0, free.size - 1)]
         last = text
         text = text.replace("{name}", life.sheet.name).replace("{topic}", topic?.let { name(it) } ?: "").let { t -> val i = t.indexOfFirst { it.isLetter() }; if (i < 0) t else t.replaceRange(i, i + 1, t[i].uppercase()) }
-        if (life.stage == Stage.GROWN && random * 97 % 1 < .3) text = habit(text, life.sheet.temper)
+        if (life.stage == Stage.GROWN && say !in GRAVE && random * 97 % 1 < .3) text = habit(text, life.sheet.temper)
         return Line(text, when (say) { Say.HUNGRY -> Offer.FOOD; Say.ASK, Say.TOPIC_OLD -> Offer.TALK; else -> Offer.NONE })
     }
 
@@ -73,6 +73,8 @@ class Speech(private val lang: Lang) {
     private fun t(fr: String, en: String, es: String) = when (lang) { Lang.FR -> fr; Lang.EN -> en; Lang.ES -> es }
 
     private companion object {
+        /** Jamais de tic de langage ici : on ne plaisante pas avec la tristesse de quelqu'un. */
+        val GRAVE = setOf(Say.COMFORT, Say.SCOLDED, Say.SLEEPING, Say.HELP, Say.NAME, Say.GOODNIGHT)
         fun row(s: String) = s.split('|')
         val topics = mapOf(
             Lang.FR to row("la musique|le sport|les jeux vidéo|les animaux|le dessin|l’espace|la cuisine|l’école|les films|les livres|la nature|la mode|la danse|la mer|la science|les copains"),

@@ -11,9 +11,14 @@ import org.moflo.core.*
 object Debug {
     var guest: Card? = null
 
+    /** N'importe quel mot devient une graine valide. */
+    private fun seed(word: String) = word.filter { it in Sheet.SEED_ALPHABET }.padEnd(Sheet.SEED_LENGTH, 'a').take(Sheet.SEED_LENGTH)
+
     fun apply(c: Context, i: Intent) {
         val home = Home.of(c)
-        i.getStringExtra("seed")?.let { seed ->
+        if (i.getBooleanExtra("egg", false)) home.unhatch()
+        i.getStringExtra("seed")?.let { word ->
+            val seed = seed(word)
             val now = System.currentTimeMillis()
             val days = i.getIntExtra("days", 0)
             val life = Life(Sheet.of(seed), now - days * DAY)
@@ -26,7 +31,7 @@ object Debug {
             i.getStringExtra("activity")?.let { life.activity = Activity.valueOf(it); life.until = now + HOUR }
             home.replace(brain)
         }
-        i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(it, 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }
+        i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(seed(it), 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }
         i.replaceExtras(null as android.os.Bundle?)
     }
 }

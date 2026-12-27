@@ -93,7 +93,7 @@ fun textureSize(c: Context): Int {
  * La boucle de rendu, sur son propre fil, pour n'importe quelle surface :
  * l'écran de l'application ou le fond d'écran. Cachée, elle s'arrête net.
  */
-class Loop(context: Context, private val show: Show, private val onSlow: () -> Unit = {}) : Choreographer.FrameCallback {
+class Loop(context: Context, private val show: Show, private val onSlow: () -> Unit = {}, private val onSized: () -> Unit = {}) : Choreographer.FrameCallback {
     private val detail = textureSize(context)
     private val thread = HandlerThread("moflo-gl", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val handler = Handler(thread.looper)
@@ -165,7 +165,8 @@ class Loop(context: Context, private val show: Show, private val onSlow: () -> U
         val e = egl ?: return
         val t = System.nanoTime()
         val now = e.size()
-        if (now != size && now.first > 0) { size = now; g.size(now.first, now.second); show.resize(g, now.first, now.second) }
+        val sized = now != size && now.first > 0
+        if (sized) { size = now; g.size(now.first, now.second); show.resize(g, now.first, now.second) }
         show.frame(g, dt)
         if (!e.swap()) {
             // La surface a changé sous nos pieds : on la rouvre, sans s'acharner.
@@ -174,6 +175,7 @@ class Loop(context: Context, private val show: Show, private val onSlow: () -> U
             return
         }
         failures = 0
+        if (sized) onSized()
         frames++
         cost += (System.nanoTime() - t) / 1e6
         if (frames == 60) {

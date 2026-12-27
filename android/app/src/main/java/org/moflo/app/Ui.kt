@@ -85,20 +85,27 @@ fun MofloTheme(content: @Composable () -> Unit) {
 
 /** Une scène OpenGL dans l'interface. `show` ne doit pas changer d'une composition à l'autre. */
 @Composable
-fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modifier = Modifier, ready: (Loop) -> Unit = {}) {
+fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modifier = Modifier, cover: Color = Ink, ready: (Loop) -> Unit = {}) {
     val context = LocalContext.current
+    val home = remember { Home.of(context) }
     val view = remember(show) { SurfaceView(context) }
+    // Tant que la première image n'est pas prête, une surface est un trou noir : un voile la cache.
+    var veiled by remember(show) { mutableStateOf(true) }
+    fun shrink() { if (view.width > 0) view.holder.setFixedSize(view.width * 2 / 3, view.height * 2 / 3) }
     val loop = remember(show) {
-        var small = false
-        Loop(context, show) {
+        val main = Handler(Looper.getMainLooper())
+        Loop(context, show, {
             // Trop lent : moins de pixels, l'écran agrandit.
-            if (!small) { small = true; Handler(Looper.getMainLooper()).post { if (view.width > 0) view.holder.setFixedSize(view.width * 2 / 3, view.height * 2 / 3) } }
-        }
+            main.post { if (!home.modest) { home.modest = true; veiled = true; shrink() } }
+        }) { main.postDelayed({ veiled = false }, 50) }
     }
+    val veil by androidx.compose.animation.core.animateFloatAsState(if (veiled) 1f else 0f, androidx.compose.animation.core.tween(if (veiled) 0 else 260), label = "voile")
+    Box(modifier) {
     AndroidView(
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         factory = {
             view.apply {
+                if (home.modest) addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob -> if (r - l != orr - ol || b - t != ob - ot) shrink() }
                 holder.addCallback(object : SurfaceHolder.Callback {
                     override fun surfaceCreated(h: SurfaceHolder) {}
                     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = loop.surface(h.surface)
@@ -112,6 +119,8 @@ fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modif
             }
         },
     )
+    if (veil > 0f) Box(Modifier.fillMaxSize().background(cover.copy(alpha = veil)))
+    }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(show, owner) {
         val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) loop.visible(true) else if (e == Lifecycle.Event.ON_PAUSE) loop.visible(false) }
