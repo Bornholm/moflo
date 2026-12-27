@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Générateur de Mochis</title>
+<meta name="claude:search" content="Prototype de générateur de créatures kawaii en 3D low poly, dessinées par le code à partir d'une graine. On tire 50 créatures, on en choisit une, on la fait tourner, on change son expression et ses accessoires. Page rose, vignettes colorées. Aussi : générateur procédural de monstres de poche, Tamagotchi, virtual pet generator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd0dc,#2b1024);--ink:light-dark(#3d1231,#ffe3ec);--haut:light-dark(#fff,#451b3a);--vif:light-dark(#c2185b,#ff7fab);--sur:light-dark(#fff,#2b1024)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,"Trebuchet MS",sans-serif;overflow-x:clip}
+section{padding:clamp(20px,3vw,44px) max(16px,calc((100vw - 1240px)/2))}
+h1,h2,p{margin:0}h1{font-size:clamp(34px,6vw,52px);line-height:1.05;font-weight:600}h2{font-size:30px;line-height:1.1;font-weight:600}
+#fiche{background:var(--haut);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(16px,3vw,48px);align-items:center}
+#scene{border-radius:32px;touch-action:pan-y;cursor:grab;width:100%;aspect-ratio:1;display:block}
+#scene:active{cursor:grabbing}
+.pile{display:grid;gap:16px}
+button,input{font:inherit;color:inherit;min-height:44px;border-radius:22px;border:2px solid var(--ink);background:none;padding:6px 18px}
+button{cursor:pointer}button.plein{background:var(--vif);border-color:var(--vif);color:var(--sur);font-weight:500}
+button[aria-pressed=true]{background:var(--ink);color:var(--haut)}
+:focus-visible{outline:3px solid var(--vif);outline-offset:3px}
+.rang{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#humeurs button{border-radius:18px;padding:6px;display:grid;justify-items:center;font-size:14px;border-color:transparent;width:78px}
+#humeurs button[aria-pressed=true]{border-color:var(--ink);background:none;color:inherit}
+#humeurs canvas{width:64px;height:64px;border-radius:14px;display:block}
+.dit{background:var(--bg);border-radius:20px 20px 20px 4px;padding:10px 16px}
+form{display:flex;gap:8px}form input{flex:1}
+#grille{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:12px;margin-top:20px}
+#grille button{border:3px solid transparent;border-radius:24px;padding:0 0 6px;overflow:hidden;font-size:15px;color:#3d1231}
+#grille button[aria-pressed=true]{border-color:var(--ink)}
+#grille canvas{width:100%;aspect-ratio:1;display:block}
+pre{overflow:auto;max-height:300px;font-size:13px;background:var(--bg);padding:12px;border-radius:14px;margin:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.tete{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end}
+@media(max-width:1000px){#grille{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:640px){#fiche{grid-template-columns:minmax(0,1fr)}#grille{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#scene{max-width:420px;margin:auto}}
+</style></head><body>
+<section id="fiche">
+  <canvas id="scene" width="720" height="720" role="img" aria-label="Mochi sélectionné, à faire tourner"></canvas>
+  <div class="pile">
+    <div><h1 id="nom">Mochi</h1><p id="traits"></p></div>
+    <div><p>« On joue ? »</p><p class="dit" id="dit"></p></div>
+    <div class="rang" id="humeurs" role="group" aria-label="Expression, en taille réelle du widget"></div>
+    <div class="rang" id="acc" role="group" aria-label="Accessoires"></div>
+    <form id="graine"><input id="texte" aria-label="Graine" autocomplete="off" maxlength="40"><button>Faire naître</button></form>
+    <button class="plein" id="neuf">Simuler un nouveau téléphone</button>
+    <details><summary>Fiche à sauvegarder</summary><pre id="json"></pre><button id="copie" type="button">Copier</button></details>
+  </div>
+</section>
+<section>
+  <div class="tete"><div><h2>50 téléphones, 50 Mochis</h2><p id="compte"></p></div>
+  <div class="rang"><button id="sil" aria-pressed="false">Silhouettes</button><button class="plein" id="lot">Tirer 50 autres</button></div></div>
+  <div id="grille"></div>
+</section>
+<script src="mochi.js"></script>
+<script>{
+const $ = i => document.getElementById(i), M = Mochi, A = M.atelier(), calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const etat = { graine: 'mochi', lot: [], humeur: null, porte: [], sil: false };
+let f, actif, lacet = -.6, cam, tour = 0;
+const fond = f => `background:${M.teinte(M.PALETTES[f.palette][0], .62)}`;
+$('compte').textContent = `${M.combinaisons().toLocaleString('fr')} combinaisons de traits, avant les variations de proportions.`;
+
+function choisit(g, garde) {
+  etat.graine = g; f = M.fiche(g);
+  if (!garde) etat.humeur = null;
+  lacet = -.6; $('texte').value = g; $('nom').textContent = f.nom;
+  $('traits').textContent = `${f.caractere[0].toUpperCase() + f.caractere.slice(1)}. Corps ${f.corps}, oreilles ${f.oreilles}, queue ${f.queue}, motif ${f.motif}, palette ${f.palette}.`;
+  $('dit').textContent = M.CARACTERES[f.caractere].joue;
+  $('json').textContent = JSON.stringify(f, null, 2); $('scene').style = fond(f);
+  prepare();
+  for (const b of $('grille').children) b.setAttribute('aria-pressed', b.dataset.g === g);
+}
+const humeur = () => etat.humeur || M.CARACTERES[f.caractere].humeur;
+function prepare() {
+  actif?.libere(); actif = A.prepare(f, { expression: humeur(), porte: etat.porte });
+  cam = A.cadre(actif, -.6); cam[2] *= .93;
+  $('humeurs').innerHTML = M.EXPRESSIONS.map(e => `<button id="h-${e}" data-e="${e}" aria-pressed="${e === humeur()}"><canvas width="64" height="64" style="${fond(f)}"></canvas>${e}</button>`).join('');
+  const v = A.prepare(f, { porte: etat.porte, dessin: 512 });
+  for (const b of $('humeurs').children) { v.change(b.dataset.e); A.rend(v, b.firstChild); }
+  v.libere();
+  $('acc').innerHTML = M.ACCESSOIRES.map(a => `<button id="a-${a}" data-a="${a}" aria-pressed="${etat.porte.includes(a)}">${a[0].toUpperCase() + a.slice(1)}</button>`).join('');
+  dessine(0);
+}
+const dessine = t => A.rend(actif, $('scene'), { lacet, cam, souffle: calme ? 0 : Math.sin(t / 620) * .014 });
+function boucle(t) { if (actif && !calme && scrollY < $('fiche').offsetHeight) dessine(t); requestAnimationFrame(boucle); }
+
+function grille() {
+  const moi = ++tour, L = etat.lot.map(M.fiche);
+  $('grille').innerHTML = L.map(f => `<button data-g="${f.graine}" aria-pressed="${f.graine === etat.graine}" style="${fond(f)}"><canvas width="240" height="240"></canvas>${f.nom}</button>`).join('');
+  let i = 0;
+  (function suite() { // quelques vignettes par image, pour ne pas figer la page
+    for (let k = 0; k < 4 && i < L.length && moi === tour; k++, i++) {
+      const o = A.prepare(L[i], { expression: M.CARACTERES[L[i].caractere].humeur, dessin: 512 });
+      A.rend(o, $('grille').children[i].firstChild, { silhouette: etat.sil }); o.libere();
+    }
+    if (i < L.length && moi === tour) setTimeout(suite);
+  })();
+}
+const nouveauLot = () => { etat.lot = Array.from({ length: 50 }, M.graineNeuve); grille(); };
+
+$('grille').onclick = e => { const b = e.target.closest('button'); if (b) { choisit(b.dataset.g); $('fiche').scrollIntoView({ behavior: calme ? 'auto' : 'smooth' }); } };
+$('humeurs').onclick = e => { const b = e.target.closest('button'); if (b) { etat.humeur = b.dataset.e; actif.change(etat.humeur); dessine(0); for (const c of $('humeurs').children) c.setAttribute('aria-pressed', c === b); } };
+$('acc').onclick = e => { const a = e.target.dataset.a; if (a) { etat.porte = etat.porte.includes(a) ? etat.porte.filter(x => x !== a) : [...etat.porte, a]; prepare(); $('a-' + a).focus(); } };
+$('graine').onsubmit = e => { e.preventDefault(); choisit($('texte').value.trim() || M.graineNeuve()); };
+$('neuf').onclick = () => choisit(M.graineNeuve());
+$('lot').onclick = nouveauLot;
+$('sil').onclick = () => { etat.sil = !etat.sil; $('sil').setAttribute('aria-pressed', etat.sil); grille(); };
+$('copie').onclick = async () => { try { await navigator.clipboard.writeText($('json').textContent); $('copie').textContent = 'Copié'; } catch { $('copie').textContent = 'Copie refusée'; } setTimeout(() => { $('copie').textContent = 'Copier'; }, 1500); };
+let prise = null;
+$('scene').onpointerdown = e => { prise = [e.clientX, lacet]; $('scene').setPointerCapture(e.pointerId); };
+$('scene').onpointermove = e => { if (prise) { lacet = prise[1] + (e.clientX - prise[0]) / 130; dessine(0); } };
+$('scene').onpointerup = $('scene').onpointercancel = () => { prise = null; };
+
+function demarre(d) {
+  Object.assign(etat, d);
+  if (!A) { $('traits').textContent = 'Cette page a besoin de WebGL, désactivé dans ce navigateur.'; return; }
+  $('sil').setAttribute('aria-pressed', etat.sil);
+  if (etat.lot.length) grille(); else nouveauLot();
+  choisit(d.graine || etat.lot[0], true); requestAnimationFrame(boucle);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ ...etat }));
+if (hot?.ready) hot.ready(demarre); else demarre(hot?.data ?? {});
+}</script></body></html>
