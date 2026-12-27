@@ -17,8 +17,8 @@ import kotlin.math.sin
 class Frame(
     val w: Int, val h: Int,
     /** Pixels par unité de créature. */
-    val unit: Float = min(w / 3.2f, h / 5.4f),
-    private val cx: Float = w / 2f, private val front: Float = .815f, private val rise: Float = .125f,
+    val unit: Float = min(w / 3.5f, h / 5.6f),
+    private val cx: Float = w / 2f, private val front: Float = .775f, private val rise: Float = .115f,
 ) {
     fun x(x: Double) = cx + (x * unit * 1.02).toFloat()
     fun ground(depth: Double) = h * (front - rise * depth.toFloat())
@@ -73,11 +73,13 @@ object Decor {
     fun room(f: Frame, hour: Double, topics: List<Topic>): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
         val l = Light(hour)
-        val u = f.unit / 122f
+        val rug = f.unit / 111f
         val w = f.w.toFloat(); val h = f.h.toFloat()
-        val base = h * .652f
+        val base = h * .632f
         d.box(0f, 0f, w, h, l.wall)
         d.box(0f, base, w, h, l.floor)
+        // Sur un écran court, les meubles rapetissent pour rester sous le nom et la bulle.
+        val u = min(rug, (base - h * .2f) / 442f)
         d.box(0f, base - 9 * u, w, base + 3 * u, l.shade(CREAM))
         // Fenêtre à droite, étagère à gauche, à la même hauteur au-dessus du sol.
         val cx = w / 2
@@ -99,7 +101,7 @@ object Decor {
 
         d.box(x(26f), y(250f), x(166f), y(260f), l.shade(SUN), 3 * u)
         // Les objets arrivent avec les sujets dont on lui parle : une chambre vide au début, à son image ensuite.
-        val slots = listOf(Triple(30f, 200f, 46f), Triple(76f, 200f, 46f), Triple(120f, 200f, 46f), Triple(40f, 124f, 52f), Triple(106f, 124f, 52f), Triple(4f, 470f, 66f), Triple(318f, 470f, 66f))
+        val slots = listOf(Triple(30f, 200f, 46f), Triple(76f, 200f, 46f), Triple(120f, 200f, 46f), Triple(40f, 124f, 52f), Triple(106f, 124f, 52f), Triple(6f, 478f, 66f), Triple(316f, 478f, 66f))
         topics.take(slots.size).forEachIndexed { i, t ->
             val (sx, sy, size) = slots[i]
             if (i in 3..4) d.box(x(sx - 5), y(sy - 5), x(sx + size + 5), y(sy + size + 5), l.shade(CREAM), 4 * u)
@@ -108,7 +110,7 @@ object Decor {
             d.c.restore()
         }
         val gy = f.ground(.32)
-        d.disc(cx, gy + 6 * u, 172 * u, l.rug, 50 * u); d.disc(cx, gy + 4 * u, 138 * u, l.rugIn, 37 * u)
+        d.disc(cx, gy + 6 * rug, 172 * rug, l.rug, 50 * rug); d.disc(cx, gy + 4 * rug, 138 * rug, l.rugIn, 37 * rug)
         return bmp
     }
 
@@ -138,7 +140,7 @@ object Decor {
     /** La cour de récréation. */
     fun yard(f: Frame): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
-        val u = f.unit / 122f; val w = f.w.toFloat(); val h = f.h.toFloat(); val cx = w / 2; val g = h * .56f
+        val u = f.unit / 111f; val w = f.w.toFloat(); val h = f.h.toFloat(); val cx = w / 2; val g = h * .56f
         d.box(0f, 0f, w, h, 0x9FDCF5)
         d.disc(cx + 125 * u, g - 320 * u, 38 * u, 0xFFF1C9)
         for ((a, b, s) in listOf(Triple(-120f, -350f, 1f), Triple(40f, -270f, .7f))) { d.disc(cx + a * u, g + b * u, 40 * u * s, CREAM, 17 * u * s); d.disc(cx + (a + 34 * s) * u, g + (b - 10 * s) * u, 30 * u * s, CREAM, 20 * u * s) }
@@ -159,7 +161,7 @@ object Decor {
     /** Le nid de la naissance. */
     fun nest(f: Frame): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
-        val u = f.unit / 122f; val cy = f.ground(.3) - 130 * u
+        val u = f.unit / 111f; val cy = f.ground(.3) - 130 * u
         d.box(0f, 0f, f.w.toFloat(), f.h.toFloat(), INK)
         d.disc(f.w / 2f, cy, 250 * u, 0x2F3A7C); d.disc(f.w / 2f, cy, 180 * u, 0x4353AD)
         return bmp

@@ -123,7 +123,7 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
     val idle get() = clip == null && queue.isEmpty() && !moving
 
     fun place(x: Double, depth: Double) { pose.x = x; pose.depth = depth; goalX = x; goalDepth = depth }
-    fun goTo(x: Double, depth: Double, speed: Double = 1.0) { goalX = x.coerceIn(-1.25, 1.25); goalDepth = depth.coerceIn(.0, 1.0); hurry = speed }
+    fun goTo(x: Double, depth: Double, speed: Double = 1.0) { goalX = x.coerceIn(-1.05, 1.05); goalDepth = depth.coerceIn(.0, 1.0); hurry = speed }
     fun halt() { goalX = pose.x; goalDepth = pose.depth }
     fun play(c: Clip) { queue.addLast(c) }
     fun now(c: Clip) { queue.clear(); clip = c; clipAt = .0; emitted = 0 }

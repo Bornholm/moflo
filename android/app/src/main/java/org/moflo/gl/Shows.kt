@@ -130,7 +130,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (want != key) { body?.free(); body = gl.Body(v.sheet, v.growth, v.worn, emblem); key = want }
         val a = actor ?: Actor(v.sheet).also { actor = it; it.emit = { p -> val (x, y) = over(it, body!!); puff(p, x, y) }; it.place(.0, .32); pose(it, v.activity) }
         a.mood = v.mood; a.tired = v.fatigue
-        a.rest = if (v.mood < .05) Look.SULKY else Look.NEUTRAL
+        // Seul un grognon boude, et c'est son charme : une absence n'est jamais reprochée.
+        a.rest = if (v.mood < .1 && v.sheet.temper == "grognon") Look.SULKY else Look.NEUTRAL
         if (v.activity != activity) { activity = v.activity; pauseUntil = .0 }
         val hour = Clock.LOCAL.hour(now)
         night = if (v.night) 1.0 else if (hour in 18.5..24.0) .35 else .0
@@ -165,6 +166,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         gl.begin()
         val a = actor ?: return
         val b = body ?: return
+        arrival?.let { arrival = null; greet(a, it) }
         if (!onCard) plan(a, dt)
         val n = night.toFloat()
         val m = meal
@@ -280,9 +282,11 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     // ---- Ordres de l'interface, à poster sur le fil du rendu ----
 
-    /** On vient d'ouvrir l'application. Plus l'absence a duré, plus l'accueil est grand. */
-    fun greet(gone: Long) {
-        val a = actor ?: return
+    /** On vient d'ouvrir l'application : durée de l'absence, à saluer dès la première image. */
+    @Volatile var arrival: Long? = null
+
+    /** Plus l'absence a duré, plus l'accueil est grand. */
+    private fun greet(a: Actor, gone: Long) {
         if (activity == Activity.SLEEP) return
         attention = time + 9
         if (gone > 3 * HOUR) { a.play(Clip.STARTLE); a.play(Clip.JUMP); a.play(Clip.JUMP) } else if (gone > 20 * MINUTE) a.play(Clip.WAVE)
@@ -391,7 +395,7 @@ class Egg(private val sheet: Sheet, cue: (Cue) -> Unit) : Scene(cue) {
         val x = fx * frame.w; val y = fy * frame.h
         val on = hypot(x - frame.x(.0), y - frame.ground(.3) + frame.unit * 1.0) < frame.unit * 1.5
         if (burst < 0 && on) {
-            warmth += when (what) { Touch.MOVE -> min(.02, hypot(x - lastX, y - lastY) / frame.unit * .022); Touch.DOWN -> .02; Touch.UP -> .0 }
+            warmth += when (what) { Touch.MOVE -> min(.03, hypot(x - lastX, y - lastY) / frame.unit * .034); Touch.DOWN -> .02; Touch.UP -> .0 }
             if (what != Touch.UP) wobble = max(wobble, .5 + warmth)
             tell(Cue.Purr(what != Touch.UP))
             val step = (warmth * 20).toInt()
@@ -478,7 +482,7 @@ class Portrait(private val card: Card, private val look: Look = Look.NEUTRAL, pr
     private var body: Gl.Body? = null
     override val rate = 1
     override fun start(gl: Gl) { body = gl.Body(sheet, Growth(card.age / 100.0), card.worn, null) }
-    override fun resize(gl: Gl, w: Int, h: Int) { frame = Frame(w, h, min(w / 2.35f, h * .84f / max(1.6f, body!!.height)), w / 2f, .93f, 0f) }
+    override fun resize(gl: Gl, w: Int, h: Int) { frame = Frame(w, h, min(w / 3f, h * .84f / max(1.6f, body!!.height)), w / 2f, .93f, 0f) }
     override fun frame(gl: Gl, dt: Double) {
         gl.begin()
         val p = Pose().apply { depth = .0; look = this@Portrait.look; yaw = -.45 }

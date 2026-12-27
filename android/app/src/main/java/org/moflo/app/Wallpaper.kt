@@ -32,7 +32,7 @@ class Wallpaper : WallpaperService() {
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             if (!small) full = width to height
-            loop.surface(holder.surface, width, height)
+            loop.surface(holder.surface)
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) { loop.release(); super.onSurfaceDestroyed(holder) }

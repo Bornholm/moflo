@@ -101,7 +101,7 @@ fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modif
             view.apply {
                 holder.addCallback(object : SurfaceHolder.Callback {
                     override fun surfaceCreated(h: SurfaceHolder) {}
-                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = loop.surface(h.surface, w, hh)
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = loop.surface(h.surface)
                     override fun surfaceDestroyed(h: SurfaceHolder) = loop.release()
                 })
                 setOnTouchListener { v, e ->

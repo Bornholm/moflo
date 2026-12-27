@@ -184,7 +184,7 @@ fun RoomScreen(home: Home, go: (Screen) -> Unit) {
         val now = System.currentTimeMillis()
         val expected = home.ask { advance(now); life.activity == Activity.WAIT } ?: false
         val gone = home.tell { visit(now) } ?: 0
-        loop?.post { room.greet(gone) }
+        room.arrival = gone
         val hour = Clock.LOCAL.hour(now)
         val asleep = home.ask { asleep() } ?: false
         if (home.first("pet")) hint = R.string.hint_pet
@@ -267,10 +267,10 @@ fun RoomScreen(home: Home, go: (Screen) -> Unit) {
                         BarButton(R.drawable.ic_talk, stringResource(R.string.talk)) { panel = Panel.TALK; loop?.post { room.listen(true) } }
                         BarButton(R.drawable.ic_friends, stringResource(R.string.friends)) { go(Screen.SHOW) }
                     }
-                    Panel.FOOD -> Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).horizontalScroll(rememberScrollState()).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+                    Panel.FOOD -> Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(8.dp)) {
                         for (f in Food.entries) {
                             val name = speech.name(f)
-                            Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { panel = Panel.NONE; loop?.post { room.give(f) } }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) { FoodIcon(f, 44.dp) }
+                            Box(Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { panel = Panel.NONE; loop?.post { room.give(f) } }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) { FoodIcon(f, 44.dp) }
                         }
                     }
                     Panel.TALK -> TalkPanel(sheet.name, home.ask { life.known } ?: emptyList(), speech, lang, { hear(it) }) { t -> if (home.tell { ask(t, System.currentTimeMillis()) } == true) loop?.post { room.perform(t) } else say(Say.SLEEPING) }

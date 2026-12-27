@@ -29,7 +29,7 @@ interface Show {
 }
 
 /** Un contexte EGL et sa surface. */
-private class Egl {
+private class Egl(private val alpha: Int = 0) {
     val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private val config: EGLConfig
     private val context: EGLContext
@@ -47,7 +47,7 @@ private class Egl {
     private fun pick(samples: Int): EGLConfig? {
         val a = intArrayOf(
             EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT,
-            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16,
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, alpha, EGL14.EGL_DEPTH_SIZE, 16,
             EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples, EGL14.EGL_NONE,
         )
         val out = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
@@ -68,6 +68,13 @@ private class Egl {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
         surface = EGL14.EGL_NO_SURFACE
+    }
+
+    /** La taille réelle, seule fiable : l'annonce du système arrive parfois avant ou après le vrai changement. */
+    fun size(): Pair<Int, Int> {
+        val v = IntArray(2)
+        EGL14.eglQuerySurface(display, surface, EGL14.EGL_WIDTH, v, 0); EGL14.eglQuerySurface(display, surface, EGL14.EGL_HEIGHT, v, 1)
+        return v[0] to v[1]
     }
 
     fun swap() = EGL14.eglSwapBuffers(display, surface)
@@ -105,23 +112,29 @@ class Loop(context: Context, private val show: Show, private val onSlow: () -> U
 
     fun post(run: () -> Unit) { handler.post(run) }
 
-    fun surface(s: Surface, w: Int, h: Int) = post {
+    private var target: Surface? = null
+    private var size = 0 to 0
+    private var failures = 0
+
+    fun surface(s: Surface) = post { target = s; failures = 0; open() }
+
+    private fun open() {
+        val s = target?.takeIf { it.isValid } ?: return
         try {
             val e = egl ?: Egl().also { egl = it }
-            if (e.window(s)) {
-                val g = gl ?: Gl(detail).also { gl = it; show.start(it) }
-                g.size(w, h); show.resize(g, w, h)
-                ready = true; frames = 0; cost = .0
-                // La première image tout de suite : pas d'écran noir.
-                draw(.0); tick()
-            }
+            if (!e.window(s)) return
+            val g = gl ?: Gl(detail).also { gl = it; show.start(it) }
+            size = 0 to 0
+            ready = true; frames = 0; cost = .0
+            // La première image tout de suite : pas d'écran noir.
+            draw(g, .0); tick()
         } catch (x: RuntimeException) { Log.e("moflo", "rendu impossible", x) }
     }
 
     /** Rend la surface au système : à attendre avant qu'il la détruise. */
     fun release() {
         val done = java.util.concurrent.CountDownLatch(1)
-        handler.post { ready = false; egl?.drop(); done.countDown() }
+        handler.post { ready = false; target = null; egl?.drop(); done.countDown() }
         done.await(800, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
@@ -139,19 +152,28 @@ class Loop(context: Context, private val show: Show, private val onSlow: () -> U
         val elapsed = (now - last) / 1e9
         if (last == 0L || elapsed >= .9 / show.rate) {
             last = now
-            draw(if (elapsed > 1) .0 else elapsed.coerceAtMost(.1))
+            gl?.let { draw(it, if (elapsed > 1) .0 else elapsed.coerceAtMost(.1)) }
         }
+        if (!ready || ticking) return
         ticking = true
         // Entre deux images, on dort au lieu de se réveiller à chaque rafraîchissement.
         val wait = (1000.0 / show.rate - (System.nanoTime() - now) / 1e6 - 12).toLong()
         if (wait > 4) Choreographer.getInstance().postFrameCallbackDelayed(this, wait) else Choreographer.getInstance().postFrameCallback(this)
     }
 
-    private fun draw(dt: Double) {
-        val g = gl ?: return
+    private fun draw(g: Gl, dt: Double) {
+        val e = egl ?: return
         val t = System.nanoTime()
+        val now = e.size()
+        if (now != size && now.first > 0) { size = now; g.size(now.first, now.second); show.resize(g, now.first, now.second) }
         show.frame(g, dt)
-        if (egl?.swap() != true) { ready = false; return }
+        if (!e.swap()) {
+            // La surface a changé sous nos pieds : on la rouvre, sans s'acharner.
+            ready = false
+            if (++failures < 5) handler.postDelayed({ if (!ready) open() }, 60)
+            return
+        }
+        failures = 0
         frames++
         cost += (System.nanoTime() - t) / 1e6
         if (frames == 60) {
@@ -166,7 +188,7 @@ class Loop(context: Context, private val show: Show, private val onSlow: () -> U
         fun picture(context: Context, w: Int, h: Int, show: Show): Bitmap? {
             var egl: Egl? = null
             return try {
-                egl = Egl()
+                egl = Egl(alpha = 8)
                 if (!egl.offscreen(w, h)) return null
                 val g = Gl(512)
                 show.start(g); g.size(w, h); show.resize(g, w, h)
