@@ -166,17 +166,17 @@ class BondTest {
             for (x in a) { low += (x - low) * k; low2 += (low - low2) * k; up += (x - low2) * (x - low2); all += x * x }
             return up / all
         }
-        for (i in 0 until 20) for (t in Timbre.entries) {
-            val s = Studio(Sheet.of("graine$i"), i / 20.0, t)
-            for (a in listOf(s.speak("Oh ! Ta tête m’avait manqué."), s.feel(Feeling.DELIGHT)!!, s.noise(Noise.LAUGH), s.noise(Noise.SQUEAK))) assertTrue("graine$i $t ${harsh(a)}", harsh(a) < .5)
+        for (i in 0 until 20) {
+            val s = Studio(Sheet.of("graine$i"), i / 20.0)
+            for (a in listOf(s.speak("Oh ! Ta tête m’avait manqué."), s.feel(Feeling.DELIGHT)!!, s.noise(Noise.LAUGH), s.noise(Noise.SQUEAK))) assertTrue("graine$i ${harsh(a)}", harsh(a) < .5)
         }
     }
 
     @Test
     fun `sons a ecouter`() {
         val dir = System.getenv("MOFLO_SONS") ?: return
-        for (seed in listOf("graine1", "graine2")) for (kind in Timbre.entries) { val s = Studio(Sheet.of(seed), .4, kind)
-            fun wav(name: String, a: FloatArray) { val b = java.nio.ByteBuffer.allocate(44 + a.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + a.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(Studio.RATE).putInt(Studio.RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(a.size * 2); for (v in a) b.putShort((v * 32000).toInt().toShort()); java.io.File(dir, "$seed-$kind-$name.wav").writeBytes(b.array()) }
+        for (seed in listOf("graine1", "graine2")) { val s = Studio(Sheet.of(seed), .4)
+            fun wav(name: String, a: FloatArray) { val b = java.nio.ByteBuffer.allocate(44 + a.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + a.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(Studio.RATE).putInt(Studio.RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(a.size * 2); for (v in a) b.putShort((v * 32000).toInt().toShort()); java.io.File(dir, "$seed-$name.wav").writeBytes(b.array()) }
             for (n in Noise.entries) wav(n.name, s.noise(n)); wav("parole", s.speak("Tiens, c’est pour toi. Je l’ai trouvé en chemin.")); wav("ronron", s.purr()); wav("nuit", s.outside(true, 1)); wav("jour", s.outside(false, 1)); wav("joie", s.feel(Feeling.DELIGHT)!!)
         }
     }

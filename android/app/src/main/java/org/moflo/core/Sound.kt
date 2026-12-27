@@ -20,20 +20,8 @@ enum class Noise(
     COO(true, .42), MUTTER(true, .26), WHEE(true, .44), GRUMBLE(true, .4), DIZZY(true, .4), HUM(true, .32), SQUEAK(true, .34), BREATH(true, .1),
 }
 
-/** De quoi est faite sa voix. */
-enum class Timbre {
-    /** Une petite gorge, bouche presque fermée. */
-    VOICE,
-    /** Un ocarina qui parle. */
-    FLUTE,
-    /** Des lames de bois pincées, une par syllabe. */
-    KALIMBA,
-}
-
-/** Les voyelles, par leurs trois résonances. */
-private enum class Vowel(val a: Double, val b: Double, val c: Double) {
-    A(850.0, 1400.0, 2800.0), E(520.0, 1900.0, 2700.0), I(330.0, 2450.0, 3200.0), O(520.0, 920.0, 2600.0), U(350.0, 760.0, 2400.0)
-}
+/** Les voyelles, par leur ouverture : la première résonance de la bouche, en hertz. */
+private enum class Vowel(val open: Double) { A(850.0), E(520.0), I(330.0), O(520.0), U(350.0) }
 
 private class Note(
     val hz: Double, val seconds: Double, val glide: Double = .0, val from: Vowel = Vowel.A, val to: Vowel = from,
@@ -48,16 +36,16 @@ private class Note(
  * échantillon. Aucun fichier son. Hauteur, timbre, débit et refrain viennent
  * de la graine ; la voix descend en grandissant.
  */
-class Studio(private val sheet: Sheet, private val young: Double, private val timbre: Timbre = Timbre.FLUTE) {
+class Studio(private val sheet: Sheet, private val young: Double) {
     private val r = sheet.trait("voix")
     private val pitch = (270 + r.next() * 170) * (1.18 - .18 * young)
-    private val rough = r.next() * .5
+    // Un tirage sauté : le retirer changerait la voix de chaque créature.
+    init { r.next() }
     private val vibrato = 4.2 + r.next() * 1.6
     private val pace = .12 + r.next() * .05
     private val glide = r.next() * .24 - .08
-    /** Plus la créature est petite, plus sa gorge résonne haut. */
+    /** Une gorge plus ou moins claire. */
     private val throat = 1.0 + r.next() * .2
-    private val nose = r.next()
 
     /** Son refrain à lui, pour la vie : hauteurs et durées, en temps. */
     val tune: List<Pair<Int, Double>> = sheet.trait("refrain").let { t ->
@@ -196,7 +184,6 @@ class Studio(private val sheet: Sheet, private val young: Double, private val ti
 
     /** La gorge. Les syllabes se lient ; la hauteur et le timbre glissent, sans jamais sauter. */
     private fun utter(notes: List<Note>): FloatArray {
-        if (timbre == Timbre.KALIMBA) return plucked(notes)
         val out = FloatArray(notes.sumOf { ((it.seconds + it.rest) * RATE).toInt() } + 8)
         val hiss = Rng("${sheet.seed}/souffle"); val soft = Low(1500.0); val soft2 = Low(2200.0)
         var at = 0; var phase = .0; var hz = notes.firstOrNull()?.hz ?: return out
@@ -226,28 +213,15 @@ class Studio(private val sheet: Sheet, private val young: Double, private val ti
         return out
     }
 
-    /** Le poids de chaque harmonique. Il chute vite : c'est ce qui fait une voix ronde plutôt qu'un bourdon. */
+    /** Un ocarina qui parle : une note presque pure, que la voyelle ouvre un peu. */
     private fun colour(to: DoubleArray, hz: Double, n: Note, t: Double) {
+        val open = (n.from.open + (n.to.open - n.from.open) * t) * throat / 850
         var total = .0
-        fun f(a: Double, b: Double) = (a + (b - a) * t) * throat
-        val f1 = f(n.from.a, n.to.a); val f2 = f(n.from.b, n.to.b); val open = f(n.from.a, n.to.a) / 850
         for (k in 1..MOST) {
-            val h = k * hz
-            fun near(c: Double, w: Double) = 1 / (1 + ((h - c) / w).let { it * it })
-            to[k] = if (h > 4200) .0
-            else if (timbre == Timbre.FLUTE) when (k) { 1 -> 1.0; 2 -> .1 + .26 * open; 3 -> .03 + .1 * open; 4 -> .03 * open; else -> .0 }
-            else (.12 + near(f1, 240.0) + .7 * near(f2, 280.0)) * k.toDouble().pow(-.85 + rough * .3) + if (k == 1) .25 * nose else .0
+            to[k] = if (k * hz > 4200) .0 else when (k) { 1 -> 1.0; 2 -> .1 + .26 * open; 3 -> .03 + .1 * open; else -> .03 * open }
             total += to[k] * to[k]
         }
         total = 1 / kotlin.math.sqrt(total); for (k in 1..MOST) to[k] *= total
-    }
-
-    /** Une lame par syllabe ; les notes tenues résonnent plus longtemps. */
-    private fun plucked(notes: List<Note>): FloatArray {
-        val out = FloatArray(notes.sumOf { ((it.seconds + it.rest) * RATE).toInt() } + RATE * 6 / 10)
-        var at = 0
-        for (n in notes) { add(out, pluck(n.hz * (1 + n.glide * .3), .35 + n.seconds), at, n.loud); at += ((n.seconds + n.rest) * RATE).toInt() }
-        return out
     }
 
     private fun round(x: Double) = x.coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }
@@ -322,7 +296,7 @@ class Studio(private val sheet: Sheet, private val young: Double, private val ti
 
     companion object {
         const val RATE = 22050
-        private const val MOST = 12
+        private const val MOST = 4
         /** Au-dessus, une voix devient un sifflet. */
         private const val HIGH = 860.0
         private val table = FloatArray(1025) { sin(2 * PI * it / 1024).toFloat() }
