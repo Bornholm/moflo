@@ -69,10 +69,14 @@ fun GameScreen(home: Home, game: Game, done: () -> Unit) {
     LaunchedEffect(litAt) { if (lit >= 0) { delay(520); lit = -1 } }
     LaunchedEffect(said) { if (said != null) { delay(2600); said = null } }
 
+    // Des boutons en bas : la scène monte pour la garder visible.
+    val up by androidx.compose.animation.core.animateDpAsState(if (over || game == Game.ECHO) 104.dp else 0.dp, label = "montée")
+    val lift = with(androidx.compose.ui.platform.LocalDensity.current) { up.roundToPx() }
     Box(Modifier.fillMaxSize().background(Ink)) {
         val label = stringResource(game.title)
-        GlView(arena, { t, x, y -> arena.touch(t, x, y) }, Modifier.fillMaxSize().semantics { contentDescription = label }, ready = { loop = it })
-        HeadBubble(arena.head, said)
+        GlView(arena, { t, x, y -> arena.touch(t, x, y) }, Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, -lift) }.semantics { contentDescription = label }, ready = { loop = it })
+        Floor(lift)
+        HeadBubble(arena.head, said, lift = lift)
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(R.drawable.ic_back, stringResource(R.string.back), onClick = done)
@@ -80,6 +84,9 @@ fun GameScreen(home: Home, game: Game, done: () -> Unit) {
                 val spoken = stringResource(R.string.score, score)
                 Text("$score", style = MaterialTheme.typography.headlineLarge, color = Sun, modifier = Modifier.semantics { contentDescription = spoken; liveRegion = LiveRegionMode.Polite })
             }
+            // En haut : elle ne cache jamais la créature.
+            val help = if (over) null else when (game) { Game.PASS -> if (score < 2) R.string.pass_help else null; Game.BOXES -> if (yours) R.string.boxes_help else R.string.boxes_watch; Game.ECHO -> if (yours) R.string.echo_help else R.string.echo_watch }
+            if (help != null) Text(stringResource(help), style = MaterialTheme.typography.bodyLarge, color = Cream, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(18.dp)).background(Ink.copy(alpha = .75f)).padding(horizontal = 18.dp, vertical = 10.dp))
             Spacer(Modifier.weight(1f))
             if (over) {
                 Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -88,8 +95,6 @@ fun GameScreen(home: Home, game: Game, done: () -> Unit) {
                     BigButton(stringResource(R.string.yard_home), onClick = done)
                 }
             } else {
-                val help = when (game) { Game.PASS -> if (score < 2) R.string.pass_help else null; Game.BOXES -> if (yours) R.string.boxes_help else R.string.boxes_watch; Game.ECHO -> if (yours) R.string.echo_help else R.string.echo_watch }
-                if (help != null) Text(stringResource(help), style = MaterialTheme.typography.bodyLarge, color = Cream, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(18.dp)).background(Ink.copy(alpha = .75f)).padding(horizontal = 18.dp, vertical = 10.dp))
                 if (game == Game.ECHO) Pads(arena.moves.map { speech.name(it).replaceFirstChar(Char::uppercase) }, lit, yours) { i -> loop?.post { arena.press(i) } }
             }
         }

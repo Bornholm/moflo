@@ -52,6 +52,9 @@ object Decor {
     }
 
     /** Ciel et lumière selon l'heure : matin, jour, soir, nuit, avec des passages progressifs. */
+    /** La couleur du sol à cette heure, pour prolonger la chambre sous la scène. */
+    fun floor(hour: Double) = Light(hour).floor
+
     private class Light(hour: Double) {
         private val keys = listOf(0.0 to 0, 5.5 to 0, 7.5 to 1, 10.0 to 2, 17.0 to 2, 19.5 to 3, 21.5 to 0, 24.0 to 0)
         private val i = keys.indexOfLast { it.first <= hour }.coerceIn(0, keys.size - 2)

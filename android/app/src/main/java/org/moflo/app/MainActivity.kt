@@ -264,6 +264,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     val lift = if (panel == Panel.TALK) maxOf(keyboard, with(density) { 70.dp.roundToPx() }) else if (panel == Panel.PLAY) with(density) { 70.dp.roundToPx() } else 0
     Box(Modifier.fillMaxSize().background(Ink)) {
         GlView(room, { t, x, y -> room.touch(t, x, y) }, Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, -lift) }.semantics { contentDescription = label }, ready = { loop = it })
+        Floor(lift)
         HeadBubble(room.head, said?.text, lift = lift)
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

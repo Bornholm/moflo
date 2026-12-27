@@ -131,6 +131,14 @@ fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modif
     }
 }
 
+/** Quand la scène monte, le sol continue dessous. */
+@Composable
+fun BoxScope.Floor(lift: Int) {
+    if (lift <= 0) return
+    val color = remember { Color(org.moflo.gl.Decor.floor(org.moflo.core.Clock.LOCAL.hour(System.currentTimeMillis())) or (0xFF shl 24)) }
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(androidx.compose.ui.platform.LocalDensity.current) { lift.toDp() }).background(color))
+}
+
 @Composable
 fun RoundIcon(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, color: Color = Cream, size: Dp = 52.dp, onClick: () -> Unit) {
     Box(
