@@ -2,14 +2,20 @@
 
 Une petite créature qui vit dans ton téléphone. Chacune est unique, a sa propre
 vie, apprend de la personne qui s'en occupe, et rencontre celles des amis dans
-la cour de récréation. Android 7 et plus. Ni compte, ni serveur, ni publicité :
-l'application ne demande même pas l'accès à internet.
+la cour de récréation. Android 7 et plus. Ni compte, ni publicité, ni mesure
+d'audience. Le jeu ne se connecte que pour demander à GitHub le numéro de la
+dernière version, une fois par jour au plus ; cela se coupe dans le carnet.
 
 « Moflo » est un nom provisoire.
 
-- [PLAN.md](PLAN.md) : la vision, les choix, les phases et leur état
-- [docs/AIDE.md](docs/AIDE.md) : les numéros d'écoute, **à vérifier avant toute diffusion**
+- [docs/AIDE.md](docs/AIDE.md) : les numéros d'écoute, à revérifier à chaque version
 - `prototype/index.html` : le générateur de créatures dans un navigateur
+
+## Installer
+
+Télécharger `moflo_X.Y.Z.apk` depuis la [dernière version](https://github.com/Bornholm/moflo/releases/latest),
+puis ouvrir le fichier. Pour une mise à jour, l'installer par-dessus : désinstaller
+le jeu effacerait la créature.
 
 ## Construire
 
@@ -37,3 +43,15 @@ La version de développement accepte des raccourcis :
     adb shell am start -n org.moflo.app/.MainActivity --es game PASS --ez auto true   # un mini-jeu (PASS, BOXES, ECHO), joué par un robot
 
 `seed` et `egg` remplacent la créature du téléphone.
+
+## Publier une version
+
+Un tag `vX.Y.Z` lance les tests, construit l'APK signé et le joint à une version
+GitHub : `git tag v0.2.0 && git push origin v0.2.0`. Les secrets attendus sont
+décrits dans `.github/workflows/release.yml`.
+
+## Licence
+
+Moflo est un logiciel libre, distribué sous licence [GNU GPL 3.0](LICENSE), sans
+aucune garantie. La police Fredoka est sous licence
+[SIL Open Font 1.1](docs/licenses/Fredoka-OFL.txt).

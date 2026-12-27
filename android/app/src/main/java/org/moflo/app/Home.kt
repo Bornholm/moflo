@@ -113,6 +113,18 @@ class Home private constructor(private val context: Context) {
         get() = prefs.getBoolean("modest", false)
         set(v) = prefs.edit().putBoolean("modest", v).apply()
 
+    /** Demander à GitHub s'il existe une nouvelle version. */
+    var updates: Boolean
+        get() = prefs.getBoolean("updates", true)
+        set(v) = prefs.edit().putBoolean("updates", v).apply()
+    var checkedAt: Long
+        get() = prefs.getLong("updates.at", 0)
+        set(v) = prefs.edit().putLong("updates.at", v).apply()
+    /** La dernière version connue, seulement si elle est plus récente que celle-ci. */
+    var latest: String?
+        get() = prefs.getString("updates.latest", null)?.takeIf { updates && org.moflo.core.Release.newer(it, BuildConfig.VERSION_NAME) }
+        set(v) = prefs.edit().putString("updates.latest", v).apply()
+
     /** Les gestes déjà expliqués une fois. */
     fun first(hint: String): Boolean = !prefs.getBoolean("seen.$hint", false).also { if (!it) prefs.edit().putBoolean("seen.$hint", true).apply() }
 

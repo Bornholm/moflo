@@ -38,7 +38,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.moflo.core.*
 import org.moflo.core.Intent as Meaning
 import org.moflo.gl.Cue
@@ -312,6 +315,16 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     }
     LaunchedEffect(recall) { if (recall != null) { delay(14_000); recall = null } }
     LaunchedEffect(hint) { if (hint != null) { delay(9000); hint = null } }
+    // Une nouvelle version : dite une seule fois, sans couvrir une autre explication.
+    val scope = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        scope.launch {
+            withContext(Dispatchers.IO) { Updates.check(home) }
+            delay(3000)
+            while (hint != null) delay(1000)
+            home.latest?.let { if (home.first("update.$it")) hint = R.string.hint_update }
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val now = System.currentTimeMillis()

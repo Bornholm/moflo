@@ -24,10 +24,10 @@ golden-fuzzy:
 VERSION ?= 0.0.1
 VERSION_CODE = $(shell echo $(VERSION) | awk -F. '{ print $$1 * 10000 + $$2 * 100 + $$3 }')
 
-# APK et AAB signés : MOFLO_KEYSTORE, MOFLO_KEYSTORE_PASSWORD, MOFLO_KEY_ALIAS
+# APK signé : MOFLO_KEYSTORE, MOFLO_KEYSTORE_PASSWORD, MOFLO_KEY_ALIAS
 # et MOFLO_KEY_PASSWORD dans l'environnement.
 release:
-	cd android && ./gradlew assembleRelease bundleRelease -PversionName=$(VERSION) -PversionCode=$(VERSION_CODE)
+	cd android && ./gradlew assembleRelease -PversionName=$(VERSION) -PversionCode=$(VERSION_CODE)
 
 install-apk: apk
 	adb install -r $(APK)

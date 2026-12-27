@@ -69,7 +69,7 @@ private val gifts = listOf(Triple(Accessory.SCARF, 15, R.string.scarf), Triple(A
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, open: () -> Unit, back: () -> Unit) {
+fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val speech = remember { Speech(Home.lang(context)) }
     var worn by remember { mutableStateOf(home.ask { life.worn.toSet() } ?: emptySet()) }
@@ -92,9 +92,16 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, open: () -> Unit
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            home.latest?.let { version ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Sun).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.update_title, version), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.update_about, names.first), style = MaterialTheme.typography.bodyMedium)
+                    BigButton(stringResource(R.string.update_get), color = Ink, ink = Cream) { open(context, Release.download(version)) }
+                }
+            }
             BigButton(stringResource(R.string.path_title), color = Mint, ink = Ink, onClick = path)
             BigButton(stringResource(R.string.facts_title), color = Pale, ink = Ink, onClick = facts)
-            BigButton(stringResource(R.string.box_open), color = Coral, ink = Ink, onClick = open)
+            BigButton(stringResource(R.string.box_open), color = Coral, ink = Ink, onClick = memories)
             Section(R.string.names) {
                 Named(stringResource(R.string.nick_yours, names.first), stringResource(R.string.nick_change)) { naming = true }
                 if (names.second >= 0) Named(stringResource(R.string.dear_mine, speech.dear(names.second)), stringResource(R.string.dear_change)) { home.tell { baptize(System.currentTimeMillis(), true) }; names = home.ask { life.called to life.dear }!! }
@@ -149,7 +156,11 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, open: () -> Unit
                 if (Build.VERSION.SDK_INT >= 26 && widgets?.isRequestPinAppWidgetSupported == true) BigButton(stringResource(R.string.widget_add), color = Pale, ink = Ink) { widgets.requestPinAppWidget(ComponentName(context, Widget::class.java), null, null) }
                 var sound by remember { mutableStateOf(home.sound) }
                 Switched(stringResource(R.string.sound), sound, stringResource(R.string.sound_about)) { sound = it; home.sound = it }
+                var updates by remember { mutableStateOf(home.updates) }
+                Switched(stringResource(R.string.updates), updates, stringResource(R.string.updates_about)) { updates = it; home.updates = it }
                 Text(stringResource(R.string.privacy), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.licence, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
+                TextButton({ open(context, Release.SOURCE) }) { Text(stringResource(R.string.source), style = MaterialTheme.typography.bodyMedium) }
                 TextButton({ care = true }) { Text(stringResource(R.string.care_open), style = MaterialTheme.typography.bodyMedium) }
             }
         }

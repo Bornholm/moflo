@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    // Nom provisoire : voir PLAN.md.
+    // Nom provisoire.
     namespace = "org.moflo.app"
     compileSdk = 36
 

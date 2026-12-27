@@ -1,0 +1,105 @@
+name: release
+
+# Sur un tag v* : l'APK signé et sa somme SHA-256, joints à une version GitHub.
+# Le jeu cherche exactement moflo_<version>.apk (Release.kt) : ne pas renommer.
+#
+# Secrets requis :
+#   ANDROID_KEYSTORE_BASE64   keystore PKCS12 encodé en base64
+#   ANDROID_KEYSTORE_PASSWORD mot de passe du keystore et de la clé
+#   ANDROID_KEY_ALIAS         alias de la clé
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Les tests et le build, sans droit d'écriture sur le dépôt.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version
+        run: |
+          name="${GITHUB_REF_NAME#v}"
+          # MINEUR et CORRECTIF sous 100 : le versionCode croît avec la version.
+          if ! echo "$name" | grep -Eq '^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$'; then
+            echo "::error::tag $GITHUB_REF_NAME : vMAJEUR.MINEUR.CORRECTIF attendu, MINEUR et CORRECTIF sous 100"
+            exit 1
+          fi
+          echo "NAME=$name" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Tests
+        run: make test
+
+      # Le keystore n'est écrit qu'après les tests.
+      - name: Keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::secret ANDROID_KEYSTORE_BASE64 absent : l'APK ne peut pas être signé"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
+
+      - name: APK
+        env:
+          MOFLO_KEYSTORE: ${{ runner.temp }}/release.p12
+          MOFLO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MOFLO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MOFLO_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: make release VERSION="$NAME"
+
+      - name: Nettoyage
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
+
+      - name: Fichiers
+        run: |
+          mkdir dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/moflo_$NAME.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "dist/moflo_$NAME.apk"
+          cd dist && sha256sum "moflo_$NAME.apk" > "moflo_$NAME.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          retention-days: 7
+
+  # La publication, seule à pouvoir écrire sur le dépôt.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Version GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Un tag relancé met à jour la version existante.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi

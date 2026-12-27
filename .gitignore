@@ -8,3 +8,5 @@
 *.apk
 *.aab
 core.[0-9]*
+*.p12
+/PLAN.md

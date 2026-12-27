@@ -45,7 +45,7 @@
     <string name="widget_add">Put it on the home screen</string>
     <string name="sound">Sound</string>
     <string name="sound_about">Silent when your phone is silent.</string>
-    <string name="privacy">No account, no ads, no server. Everything stays on this phone.</string>
+    <string name="privacy">No account, no ads. What it lives through stays on this phone, and in your Google backup if you turned it on. The game only goes online to ask GitHub for the latest version number.</string>
     <string name="show_title">Show %1$s to your friend</string>
     <string name="show_help">They scan your code, then you scan theirs. No network needed.</string>
     <string name="code">%1$s’s code</string>
@@ -184,7 +184,15 @@
     <string name="facts_none">Nothing yet. It learns things when it reads. It will tell you about them.</string>
     <string name="facts_more">It still has something to tell you.</string>
     <string name="facts_read">Read more on Wikipedia</string>
-    <string name="facts_about">Checked against Wikipedia. “Read more” opens your browser; the game itself never goes online.</string>
+    <string name="facts_about">Checked against Wikipedia. “Read more” opens your browser; the game itself doesn’t go there.</string>
     <string name="facts_nobrowser">No browser on this phone.</string>
     <string name="hint_fact">Find what it learns in the notebook.</string>
+    <string name="updates">Look for new versions</string>
+    <string name="updates_about">Once a day at most, on GitHub. Nothing about you is sent.</string>
+    <string name="update_title">Version %1$s is out</string>
+    <string name="update_about">Your browser downloads it, then you open the file. %1$s and all its memories stay here: never uninstall the game first.</string>
+    <string name="update_get">Download</string>
+    <string name="hint_update">A new version is out. It’s in the notebook.</string>
+    <string name="licence">Moflo %1$s, free software under the GNU GPL 3.0 licence, with no warranty.</string>
+    <string name="source">See the source code</string>
 </resources>

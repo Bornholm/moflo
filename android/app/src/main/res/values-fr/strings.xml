@@ -45,7 +45,7 @@
     <string name="widget_add">Le poser sur l’écran d’accueil</string>
     <string name="sound">Le son</string>
     <string name="sound_about">Muet quand ton téléphone est en silencieux.</string>
-    <string name="privacy">Ni compte, ni pub, ni serveur. Tout reste sur ce téléphone.</string>
+    <string name="privacy">Ni compte, ni pub. Ce qu’il vit reste sur ce téléphone, et dans ta sauvegarde Google si tu l’as activée. Le jeu ne se connecte que pour demander à GitHub le numéro de la dernière version.</string>
     <string name="show_title">Montre %1$s à ton ami</string>
     <string name="show_help">Il scanne ton code, puis tu scannes le sien. Pas besoin de réseau.</string>
     <string name="code">Le code de %1$s</string>
@@ -184,7 +184,15 @@
     <string name="facts_none">Rien encore. Il apprend des choses en lisant. Il te les racontera.</string>
     <string name="facts_more">Il a encore quelque chose à te raconter.</string>
     <string name="facts_read">En savoir plus sur Wikipédia</string>
-    <string name="facts_about">Vérifié dans Wikipédia. « En savoir plus » ouvre ton navigateur ; le jeu, lui, ne se connecte jamais.</string>
+    <string name="facts_about">Vérifié dans Wikipédia. « En savoir plus » ouvre ton navigateur ; le jeu, lui, n’y va pas.</string>
     <string name="facts_nobrowser">Aucun navigateur sur ce téléphone.</string>
     <string name="hint_fact">Retrouve ses découvertes dans le carnet.</string>
+    <string name="updates">Chercher les nouvelles versions</string>
+    <string name="updates_about">Une fois par jour au plus, sur GitHub. Rien sur toi n’est envoyé.</string>
+    <string name="update_title">La version %1$s est sortie</string>
+    <string name="update_about">Ton navigateur la télécharge, puis tu ouvres le fichier. %1$s et ses souvenirs restent là : ne désinstalle surtout pas le jeu avant.</string>
+    <string name="update_get">Télécharger</string>
+    <string name="hint_update">Une nouvelle version est sortie. Elle est dans le carnet.</string>
+    <string name="licence">Moflo %1$s, logiciel libre sous licence GNU GPL 3.0, sans garantie.</string>
+    <string name="source">Voir le code source</string>
 </resources>

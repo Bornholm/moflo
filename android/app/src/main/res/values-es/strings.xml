@@ -45,7 +45,7 @@
     <string name="widget_add">Ponerlo en la pantalla de inicio</string>
     <string name="sound">El sonido</string>
     <string name="sound_about">En silencio cuando tu teléfono está en silencio.</string>
-    <string name="privacy">Sin cuenta, sin anuncios, sin servidor. Todo se queda en este teléfono.</string>
+    <string name="privacy">Sin cuenta, sin anuncios. Lo que vive se queda en este teléfono, y en tu copia de Google si la activaste. El juego solo se conecta para preguntar a GitHub el número de la última versión.</string>
     <string name="show_title">Muéstrale %1$s a tu amigo</string>
     <string name="show_help">Escanea tu código y luego tú el suyo. Sin red.</string>
     <string name="code">El código de %1$s</string>
@@ -184,7 +184,15 @@
     <string name="facts_none">Nada todavía. Aprende cosas cuando lee. Ya te las contará.</string>
     <string name="facts_more">Todavía tiene algo que contarte.</string>
     <string name="facts_read">Leer más en Wikipedia</string>
-    <string name="facts_about">Verificado en Wikipedia. «Leer más» abre tu navegador; el juego nunca se conecta.</string>
+    <string name="facts_about">Verificado en Wikipedia. «Leer más» abre tu navegador; el juego no entra ahí.</string>
     <string name="facts_nobrowser">No hay navegador en este teléfono.</string>
     <string name="hint_fact">Encuentra sus descubrimientos en el cuaderno.</string>
+    <string name="updates">Buscar versiones nuevas</string>
+    <string name="updates_about">Una vez al día como máximo, en GitHub. No se envía nada sobre ti.</string>
+    <string name="update_title">Salió la versión %1$s</string>
+    <string name="update_about">Tu navegador la descarga y luego abres el archivo. %1$s y sus recuerdos se quedan aquí: no desinstales el juego antes.</string>
+    <string name="update_get">Descargar</string>
+    <string name="hint_update">Salió una versión nueva. Está en el cuaderno.</string>
+    <string name="licence">Moflo %1$s, software libre con licencia GNU GPL 3.0, sin garantía.</string>
+    <string name="source">Ver el código fuente</string>
 </resources>

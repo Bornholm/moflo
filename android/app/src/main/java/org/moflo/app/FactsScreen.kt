@@ -41,7 +41,7 @@ fun FactsScreen(home: Home, back: () -> Unit) {
                 for (f in facts.reversed()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFE9B8)).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
                     Text(f.text(lang), style = MaterialTheme.typography.bodyLarge)
                     val read = stringResource(R.string.facts_read); val label = "$read : ${f.title(lang)}"
-                    // Le navigateur ne s'ouvre que sur ce geste : l'application n'a pas accès au réseau.
+                    // Le navigateur ne s'ouvre que sur ce geste : le jeu ne lit rien en ligne.
                     TextButton({ open(context, f.source(lang)) }, Modifier.heightIn(min = 48.dp).semantics { contentDescription = label }, contentPadding = PaddingValues(0.dp)) {
                         Text(read, style = MaterialTheme.typography.bodyMedium, color = Ink, textDecoration = TextDecoration.Underline)
                     }
@@ -52,6 +52,6 @@ fun FactsScreen(home: Home, back: () -> Unit) {
     }
 }
 
-private fun open(context: android.content.Context, url: String) = try {
+internal fun open(context: android.content.Context, url: String) = try {
     context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
 } catch (_: ActivityNotFoundException) { Toast.makeText(context, R.string.facts_nobrowser, Toast.LENGTH_LONG).show() }
