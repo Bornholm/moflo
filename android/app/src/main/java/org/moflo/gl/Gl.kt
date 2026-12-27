@@ -1,5 +1,7 @@
 package org.moflo.gl
 
+import kotlin.math.max
+import kotlin.math.min
 import android.graphics.Bitmap
 import android.opengl.GLES20.*
 import android.opengl.GLUtils
@@ -65,10 +67,12 @@ class Gl(private val detail: Int) {
 
     private val vertex = """
         attribute vec3 p,n,c,u; attribute vec2 v;
-        uniform mat4 M; uniform vec4 cam; uniform float burst;
-        varying vec3 N,C,U; varying vec2 W;
+        uniform mat4 M; uniform vec4 cam,glass; uniform float burst;
+        varying vec3 N,C,U; varying vec2 W; varying float G;
         void main(){
           vec4 q=M*vec4(p+n*burst,1.); N=(M*vec4(n,0.)).xyz; C=c; U=u; W=v;
+          // La vitre (centre, plan, grossissement) : ce qui la dépasse s'y aplatit et s'y étale.
+          G=glass.w*(q.z-glass.z); float o=max(0.,G); q.xy+=(q.xy-glass.xy)*o; q.z-=step(.0001,glass.w)*max(0.,q.z-glass.z);
           gl_Position=vec4(q.xy*cam.zw+cam.xy,-q.z*.12,1.);
         }"""
     private val precision = """
@@ -84,7 +88,7 @@ class Gl(private val detail: Int) {
           float d=dot(n,vec3(-.421,.748,.514));
           return c*mix(vec3(.62,.58,.74),vec3(1.06),smoothstep(-.55,.75,d))*light;
         }"""
-    private val varyings = "varying vec3 N,C,U; varying vec2 W; uniform vec3 light; uniform float alpha;"
+    private val varyings = "varying vec3 N,C,U; varying vec2 W; varying float G; uniform vec3 light; uniform float alpha;"
 
     private val plain = Program(compile(vertex, "$precision$varyings$shade void main(){ gl_FragColor=vec4(lit(C),1.)*alpha; }"))
     private val body = Program(
@@ -117,7 +121,8 @@ class Gl(private val detail: Int) {
               float lid=on*gaze.w*step(.02,gaze.z)*(1.-smoothstep(1.06,1.2,r));
               c=mix(c,lidColor,lid*(1.-smoothstep(edge-.04,edge+.04,e.y)));
               c=mix(c,ink,lid*(1.-smoothstep(.07,.13,abs(e.y-edge))));
-              gl_FragColor=vec4(lit(c),1.)*alpha;
+              float on2=smoothstep(.0,.015,G); float rim=on2*(1.-smoothstep(.015,.07,G));
+              gl_FragColor=vec4(mix(lit(c),(c*1.05+.06)*light,on2*.85)*(1.-.24*rim),1.)*alpha;
             }""",
         ),
     )
@@ -203,7 +208,7 @@ class Gl(private val detail: Int) {
 
     private fun camera(p: Program, x: Float, y: Float, unit: Float, night: Float) {
         glUniform4f(p.u("cam"), px(x), py(y), unit / w * 2, unit / h * 2)
-        glUniform1f(p.u("alpha"), 1f); glUniform1f(p.u("burst"), 0f)
+        glUniform1f(p.u("alpha"), 1f); glUniform1f(p.u("burst"), 0f); glUniform4f(p.u("glass"), 0f, 0f, 0f, 0f)
         glUniform3f(p.u("light"), 1 - .3f * night, 1 - .26f * night, 1 - .08f * night)
     }
 
@@ -236,6 +241,14 @@ class Gl(private val detail: Int) {
         val height = mesh.headTop * growth.size.toFloat()
         /** Le point le plus haut, oreilles et bonnet compris : les bulles se posent au-dessus. */
         val crown = listOf(Part.HEAD, Part.EAR_LEFT, Part.EAR_RIGHT).maxOf { p -> mesh.ranges.getValue(p).maxOfOrNull { mesh.vertices[it * Mesh.STRIDE + 1] } ?: 0f }.coerceIn(mesh.headTop, mesh.headTop * 1.4f) * growth.size.toFloat()
+
+        /** La tête, sans oreilles : demi-largeur, milieu, et où passe la vitre. */
+        private val skull = mesh.ranges.getValue(Part.HEAD).let { r -> FloatArray(6).also { b ->
+            b.fill(Float.MAX_VALUE, 0, 3); b.fill(-Float.MAX_VALUE, 3, 6)
+            for (i in r) for (k in 0..2) { val v = mesh.vertices[i * Mesh.STRIDE + k]; b[k] = min(b[k], v); b[k + 3] = max(b[k + 3], v) }
+        } }
+        val cheek = max(-skull[0], skull[3]) * growth.size.toFloat()
+        val chin = (skull[1] * .56f + skull[4] * .44f) * growth.size.toFloat()
 
         // Un visage n'est peint que la première fois qu'il sert.
         private fun face(l: Look) = faces[l.ordinal] ?: texture(paint.face(detail, l), mip = true).also { faces[l.ordinal] = it }
@@ -289,6 +302,12 @@ class Gl(private val detail: Int) {
             send(body, mesh.ranges.getValue(Part.BODY)); mesh.scarf?.let { send(body, it) }
 
             solidPass(head, vbo); camera(head, x, ground, unit, night)
+            if (p.press > .01) {
+                // La vitre coupe le devant de la tête : plus il pousse, plus la trace est large.
+                val deep = (skull[5] - skull[2]) / 2 * s; val at = floatArrayOf(0f, (skull[1] * .6f + skull[4] * .4f), skull[5], 1f); val to = FloatArray(4)
+                Matrix.multiplyMV(to, 0, tmp, 0, at, 0)
+                glUniform4f(head.u("glass"), to[0], to[1], to[2] - deep * .36f * p.press.toFloat(), .95f / deep)
+            }
             glBindTexture(GL_TEXTURE_2D, face(p.look)); glUniform1i(head.u("face"), 0); glUniform1i(head.u("iris"), 1)
             val f = paint.face
             val open = p.look == Look.NEUTRAL || p.look == Look.CURIOUS || p.look == Look.SULKY

@@ -274,6 +274,8 @@ object Decor {
 
     const val GRID = 7
     fun cell(p: Puff) = p.ordinal
+    /** Une buée, sur la vitre. */
+    const val MIST = 7
     fun cell(f: Food) = 8 + f.ordinal
     const val BOWL = 14
     fun cell(g: Gift) = 15 + g.ordinal
@@ -297,6 +299,7 @@ object Decor {
         val c = Canvas(bmp); val s = size / GRID.toFloat()
         fun at(i: Int, draw: () -> Unit) { c.save(); c.translate(i % GRID * s, i / GRID * s); c.scale(s / 100, s / 100); draw(); c.restore() }
         for (p in Puff.entries) at(cell(p)) { puff(c, p) }
+        at(MIST) { c.drawCircle(50f, 50f, 48f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { shader = android.graphics.RadialGradient(50f, 50f, 48f, intArrayOf(0xFFFFFFFF.toInt(), 0xD0FFFFFF.toInt(), 0x00FFFFFF), floatArrayOf(0f, .45f, 1f), android.graphics.Shader.TileMode.CLAMP) }) }
         for (f in Food.entries) at(cell(f)) { food(c, f) }
         at(BOWL) { val d = Pen(c); d.poly(0xFF7D6B, 10f, 50f, 90f, 50f, 78f, 90f, 22f, 90f); d.poly(0xE8576B, 60f, 50f, 90f, 50f, 78f, 90f, 58f, 90f); d.disc(50f, 50f, 40f, CREAM, 11f); d.disc(50f, 51f, 32f, 0xC9B59A, 7f) }
         at(PENCIL) { val d = Pen(c); d.poly(SUN, 24f, 62f, 70f, 10f, 88f, 26f, 42f, 78f); d.poly(0xE5B53F, 33f, 70f, 79f, 18f, 88f, 26f, 42f, 78f); d.poly(0xFFE3C4, 24f, 62f, 42f, 78f, 12f, 92f); d.poly(INK, 17f, 80f, 24f, 87f, 12f, 92f); d.poly(CORAL, 70f, 10f, 78f, 2f, 96f, 18f, 88f, 26f) }

@@ -82,8 +82,8 @@
     <string name="pass_help">Tap the ball before it lands</string>
     <string name="boxes_title">Boxes</string>
     <string name="boxes_about">Don’t lose sight of it</string>
-    <string name="boxes_help">Which box is he under?</string>
-    <string name="boxes_watch">Follow his box</string>
+    <string name="boxes_help">Which box is it under?</string>
+    <string name="boxes_watch">Follow its box</string>
     <string name="echo_title">Copy me</string>
     <string name="echo_about">Repeat its moves in order</string>
     <string name="echo_help">Your turn!</string>

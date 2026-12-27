@@ -81,11 +81,14 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     val head = Spot()
     /** Taille de la créature par rapport au décor. */
     protected var zoom = 1f
+    /** En gros plan, le sol descend sous l'écran : la tête vient au milieu. En pixels. */
+    protected var sink = 0f
+    protected fun foot(a: Actor) = frame.ground(a.pose.depth) + sink
 
     /** Suit la créature sans trembler à chaque petit bond : on doit pouvoir lire. */
     protected fun follow(a: Actor, b: Gl.Body, dt: Double) {
         val s = frame.unit * frame.scale(a.pose.depth) * zoom
-        val x = frame.x(a.pose.x) / frame.w; val y = (frame.ground(a.pose.depth) - s * (b.crown * (if (a.asleep) .84f else 1f) + a.air.toFloat())) / frame.h
+        val x = frame.x(a.pose.x) / frame.w; val y = (foot(a) - s * (b.crown * (if (a.asleep) .84f else 1f) + a.air.toFloat())) / frame.h
         val k = if (head.known) (1 - kotlin.math.exp(-dt * 7)).toFloat() else 1f
         head.x += (x - head.x) * k; head.y += (y - head.y) * k; head.known = true
     }
@@ -126,14 +129,14 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     protected fun actor(gl: Gl, a: Actor, b: Gl.Body, dt: Double, night: Float) {
         a.update(dt)
         val p = a.pose
-        val x = frame.x(p.x); val y = frame.ground(p.depth); val s = frame.unit * frame.scale(p.depth) * zoom
+        val x = frame.x(p.x); val y = foot(a); val s = frame.unit * frame.scale(p.depth) * zoom
         gl.shadow(x, y, s * 2f * b.growth.size.toFloat() * (1 - .35f * min(1f, p.lift.toFloat())), .42f - .2f * min(1f, p.lift.toFloat()))
         b.draw(p, x, y, s, night)
         follow(a, b, dt)
     }
 
     /** Au-dessus de la tête. */
-    protected fun over(a: Actor, b: Gl.Body) = frame.x(a.pose.x) to frame.ground(a.pose.depth) - (b.height * 1.02f + a.air.toFloat()) * zoom * frame.unit * frame.scale(a.pose.depth)
+    protected fun over(a: Actor, b: Gl.Body) = frame.x(a.pose.x) to foot(a) - (b.height * 1.02f + a.air.toFloat()) * zoom * frame.unit * frame.scale(a.pose.depth)
 
     override fun stop() {}
 }
@@ -259,6 +262,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             gl.shadow(frame.x(m.x), y, frame.unit * .6f, .35f * (1 - m.y.toFloat() * .4f))
             gl.sprite(Decor.cell(m.food), frame.x(m.x), y - s * .42f - m.y.toFloat() * frame.unit, s)
         }
+        mist(gl, a, b, dt)
         cover(gl, a, b, dt)
         prop(gl, a, b, dt); tools(gl, a, b, dt)
         if (a.asleep) { sleepPuff -= dt; if (sleepPuff < 0) { sleepPuff = 2.4; if (inApp && !a.held) { snore = !snore; if (snore) tell(Cue.Heard(Noise.BREATH)) }; val (x, y) = over(a, b); puff(Puff.SLEEP, x + frame.unit * .4f, y) } }
@@ -445,7 +449,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     private fun tools(gl: Gl, a: Actor, b: Gl.Body, dt: Double) {
         if (onCard) return
-        val n = b.growth.size.toFloat(); val s = frame.unit * frame.scale(a.pose.depth); val x = frame.x(a.pose.x); val foot = frame.ground(a.pose.depth) - a.pose.lift.toFloat() * s
+        val n = b.growth.size.toFloat(); val s = frame.unit * frame.scale(a.pose.depth); val x = frame.x(a.pose.x); val foot = foot(a) - a.pose.lift.toFloat() * s
         when {
             a.clip == Clip.READ -> gl.sprite(Decor.BOOK, x + s * .08f * sin(a.pose.yaw).toFloat(), foot - s * b.height * .24f, s * .78f * (.6f + .4f * n))
             a.clip == Clip.BUILD && activity == Activity.GARDEN -> { gl.sprite(Decor.CAN, x + s * .55f * n, foot - s * b.height * .5f, s * .5f, 1f, .35f); if ((time % .5) < dt) puff(Puff.DROP, x + s * .8f, foot - s * .5f) }
@@ -593,7 +597,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val u = frame.unit * frame.scale(a.pose.depth) * zoom
         petting = false; idea = null; a.paw = false; rally?.mine = false; if (stunt > 0) { stunt = 0; ball.toss(.4, .5, .0) }
         settling = -1.0; drowsy = home.ask { bedtime(System.currentTimeMillis()) || life.fatigue >= .55 } == true; a.rest = Look.NEUTRAL
-        gripped = ((frame.ground(a.pose.depth) - lastY) / u).coerceIn(b.height * .3, b.height * 1.0)
+        gripped = ((foot(a) - lastY) / u).coerceIn(b.height * .3, b.height * 1.0)
         a.grab(); a.hand(a.pose.x, .25)
         carriedFor = .0; carrySpeed = .0; snug = false
         a.fuss = if (a.asleep) .0 else 1.0
@@ -642,7 +646,14 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     private fun feel(a: Actor, dt: Double) {
         if (!inApp) return
         // Il grandit en approchant de la vitre, à mesure de ses pas : jamais d'un coup.
-        zoom += ((if (a.held) 1.1f else 1f + .36f * max(.0, -a.pose.depth).toFloat()) - zoom) * (1 - kotlin.math.exp(-dt * 5)).toFloat()
+        val b = body ?: return
+        val close = (a.pose.depth / Actor.CLOSE).coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }.toFloat()
+        val full = frame.w * .58f / (b.cheek * frame.unit * frame.scale(Actor.CLOSE))
+        val low = frame.h * .47f + b.chin * full * frame.unit * frame.scale(Actor.CLOSE) - frame.ground(Actor.CLOSE)
+        val k = (1 - kotlin.math.exp(-dt * 9)).toFloat()
+        zoom += ((if (a.held) 1.1f else 1 + (max(1f, full) - 1) * close) - zoom) * k; sink += (low * close - sink) * k
+        a.glued = idea == Idea.GLASS && step == 2
+        if (a.pose.press > .6 && !stamped) { stamped = true; tell(Cue.Heard(Noise.SLAP)) } else if (a.pose.press < .1 && stamped) { stamped = false; tell(Cue.Heard(Noise.POP)) }
         if (petting && !a.held && travel < .16 && time - downAt > .42) lift(a)
         if (shaken) {
             shaken = false
@@ -661,6 +672,22 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         a.slip += tip * 5.5 * dt; a.slip *= kotlin.math.exp(-dt * if (tip == .0) 4.5 else 1.1)
         if (abs(a.slip) > .3 && !sliding) { sliding = true; a.hush(); idea = null; a.paw = false; if (time > slid) { slid = time + 7; tell(Cue.Slipping) } } else if (abs(a.slip) < .05) sliding = false
         if (abs(a.pose.x) > 1.27 && a.slip * a.pose.x > 0) { if (abs(a.slip) > .5) { tell(Cue.Heard(Noise.BOING)); a.bump(-4.0) }; a.slip *= -.45 }
+    }
+
+    private var stamped = false
+    private var fog = 0f
+    private var fogX = 0f; private var fogY = 0f; private var fogWide = 0f
+
+    /** Son souffle sur la vitre : il s'étale à chaque expiration, et reste un moment après lui. */
+    private fun mist(gl: Gl, a: Actor, b: Gl.Body, dt: Double) {
+        val on = a.pose.press > .5
+        if (on) {
+            val s = frame.unit * frame.scale(a.pose.depth) * zoom
+            fogX = frame.x(a.pose.x); fogY = foot(a) - s * (b.chin - b.cheek * .5f); fogWide = s * b.cheek
+            fog += ((.42f + .3f * max(.0, sin(time * 2.4)).toFloat()) - fog) * (1 - kotlin.math.exp(-dt * 2.2)).toFloat()
+        } else fog = max(0f, fog - (dt * .22).toFloat())
+        if (fog < .02f) return
+        for (i in -1..1) gl.sprite(Decor.MIST, fogX + i * fogWide * .27f, fogY + abs(i) * fogWide * .05f, fogWide * (.46f + .26f * fog - .1f * abs(i)), fog * .7f)
     }
 
     /** Une idée à elle : aller chercher, revenir, proposer, attendre. Jamais d'insistance. */
@@ -707,16 +734,16 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                 if (abs(a.pose.x - side * 2.3) < .1) { step = 1; if (i == Idea.BALL) { ball.live = false }; tell(Cue.Heard(Noise.RUSTLE)) }
             } else step = 1
             1 -> {
-                a.goTo(if (i == Idea.GLASS) .0 else side * -.12, if (i == Idea.GLASS) Actor.CLOSE else .04, if (fetch) 1.9 else if (i == Idea.GLASS) 1.0 else 1.6)
+                a.goTo(if (i == Idea.GLASS) .0 else side * -.12, if (i == Idea.GLASS) Actor.CLOSE else .04, if (fetch) 1.9 else if (i == Idea.GLASS) .8 else 1.6)
                 a.facing = -.2
                 if (!a.moving) {
                     step = 2; a.reach = 1.05; propX = a.pose.x + side * .62; tell(Cue.Wants(i))
-                    until = time + when (i) { Idea.GIFT -> 26.0; Idea.BALL, Idea.BOWL, Idea.DRAW -> 20.0; Idea.SALUTE -> 14.0; Idea.BED -> 24.0; else -> 9.0 }
+                    until = time + when (i) { Idea.GIFT -> 26.0; Idea.BALL, Idea.BOWL, Idea.DRAW -> 20.0; Idea.SALUTE -> 14.0; Idea.BED -> 24.0; Idea.GLASS -> 13.0; else -> 9.0 }
                     when (i) {
                         Idea.GIFT -> { a.play(Clip.NOD); tell(Cue.Heard(Noise.POP)) }
                         Idea.BALL -> { ball.x = propX; ball.depth = .0; ball.y = .5; ball.toss(.0, .0, .0); a.play(Clip.JUMP) }
                         Idea.BOWL -> { a.play(Clip.TILT); tell(Cue.Heard(Noise.KICK)) }
-                        Idea.GLASS -> { a.play(Clip.KNOCK); a.play(Clip.TILT) }
+                        Idea.GLASS -> a.play(Clip.KNOCK)
                         Idea.FIVE -> {}
                         Idea.SALUTE -> a.play(Clip.WAVE)
                         Idea.DRAW -> { a.play(Clip.SCRIBBLE); tell(Cue.Heard(Noise.POP)) }
@@ -732,10 +759,10 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                 if (rise >= 0) { if (rise > .9) idea = null; return true }
                 if (i == Idea.FIVE) a.paw = true
                 if (i == Idea.BED) a.rest = Look.SLEEPY
-                a.facing = if (fetch) side * .35 else -.12
+                a.facing = if (fetch) side * .35 else if (i == Idea.GLASS) .0 else -.12
                 // Un coup d'œil à toi, un coup d'œil à l'objet.
                 if (time > touchUntil) a.watch = if (fetch && sin(time * 1.7) > .25) side * .8 to -.7 else .0 to if (i == Idea.GLASS) .0 else .15
-                if (a.idle && time > pauseUntil) { pauseUntil = time + between(3.0, 5.0); if (i != Idea.FIVE) a.play(if (i == Idea.GLASS && random.nextBoolean()) Clip.KNOCK else if (random.nextBoolean()) Clip.TILT else Clip.NOD) }
+                if (a.idle && time > pauseUntil && i != Idea.GLASS) { pauseUntil = time + between(3.0, 5.0); if (i != Idea.FIVE) a.play(if (random.nextBoolean()) Clip.TILT else Clip.NOD) }
                 if (time > until) {
                     a.paw = false; idea = null; if (i == Idea.BED) a.rest = Look.NEUTRAL
                     if (i == Idea.GIFT) { home.tell { keep(System.currentTimeMillis()) }; tell(Cue.Kept) }
@@ -768,7 +795,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val s = frame.unit * frame.scale(a.pose.depth)
         val cell = if (i == Idea.GIFT) Decor.cell(gift) else if (i == Idea.DRAW) Decor.PENCIL else if (i == Idea.BED) Decor.PILLOW else Decor.BOWL
         if (step == 1) {
-            val x = frame.x(a.pose.x) + s * b.growth.size.toFloat() * .72f * sin(a.pose.yaw).toFloat(); val y = frame.ground(a.pose.depth) - s * (b.height * .46f + a.pose.lift.toFloat())
+            val x = frame.x(a.pose.x) + s * b.growth.size.toFloat() * .72f * sin(a.pose.yaw).toFloat(); val y = foot(a) - s * (b.height * .46f + a.pose.lift.toFloat())
             if (i == Idea.BALL) toy?.draw(x, y, s, night.toFloat(), 0f, 20f) else gl.sprite(cell, x, y, s * .5f)
             return
         }
@@ -855,7 +882,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val b = body ?: return
         val x = fx * frame.w; val y = fy * frame.h; val u = frame.unit
         val s = u * frame.scale(a.pose.depth) * zoom
-        val cx = frame.x(a.pose.x); val foot = frame.ground(a.pose.depth)
+        val cx = frame.x(a.pose.x); val foot = foot(a)
         val dx = (x - cx) / s; val up = ((foot - y) / s - a.air) / b.height
         val onIt = abs(dx) < .95 * b.growth.size && up in -.1..1.15
         val bx = frame.x(ball.x); val by = frame.ground(ball.depth) - (.19 + ball.y) * u

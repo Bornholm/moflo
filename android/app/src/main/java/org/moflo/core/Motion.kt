@@ -51,6 +51,8 @@ class Pose {
     var gazeY = .0
     var lid = .0
     var look = Look.NEUTRAL
+    /** De 0 à 1 : le visage écrasé contre la vitre. */
+    var press = .0
 }
 
 private fun ease(t: Double) = t.coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }
@@ -114,6 +116,9 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
     private var hang = .0
     /** Patte levée, tenue : « tope là ». */
     var paw = false
+    /** Le visage collé à la vitre, dès qu'aucun geste ne l'occupe. */
+    var glued = false
+    private val pressing = Spring(.0, 120.0, 11.0)
     /** Elle glisse : vitesse sur le côté, quand on penche le téléphone. */
     var slip = .0
 
@@ -315,6 +320,14 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
         }
 
         if (paw && c == null && !asleep) { limbs[if (side < 0) 0 else 1] = -2.5 + .08 * sin(time * 5); wantYaw = -.2 * side; wantRoll += .1 * side; earGoal = .4; look = Look.HAPPY; tailSize = .4 }
+
+        // Contre la vitre : deux pattes posées, le museau écrasé, il pousse un peu puis se cale.
+        val stuck = glued && c == null && !asleep && !held && !moving
+        if (stuck) {
+            limbs[0] = -1.75; limbs[1] = -1.75; wantYaw = .0; wantHeadYaw = .0; wantPitch = -.1 + .03 * sin(time * 1.1); wantRoll += .07 * sin(time * .8)
+            wantSquash = .95 + .015 * sin(time * 2.1); look = Look.CURIOUS; earGoal = .1
+        }
+        p.press = pressing.to(if (stuck) 1.0 else .0, dt).coerceIn(.0, 1.2)
 
         // Dans la main : le corps suit avec un temps de retard, les pattes pendent.
         if (held) {
