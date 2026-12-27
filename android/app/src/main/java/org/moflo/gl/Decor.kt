@@ -26,7 +26,10 @@ class Frame(
 
     companion object {
         /** Petite image du widget : la créature occupe presque toute la hauteur, à gauche. */
-        fun card(w: Int, h: Int) = Frame(w, h, h / 2.75f, h * .48f, .88f, .0f)
+        fun card(w: Int, h: Int) = if (tall(w, h)) Frame(w, h, min(w / 3f, h / 3.9f), w / 2f, .9f, .0f) else Frame(w, h, h / 2.75f, h * .48f, .88f, .0f)
+
+        /** Plus haut que large : le texte passe au-dessus de la créature. */
+        fun tall(w: Int, h: Int) = h > w * .75f
     }
 }
 
@@ -171,8 +174,9 @@ object Decor {
     fun card(w: Int, h: Int, hour: Double): Bitmap {
         val (bmp, d) = canvas(w, h)
         val l = Light(hour)
-        d.box(0f, 0f, w.toFloat(), h.toFloat(), l.wall); d.box(0f, h * .71f, w.toFloat(), h.toFloat(), l.floor)
-        d.disc(h * .48f, h * .86f, h * .43f, l.rug, h * .1f)
+        d.box(0f, 0f, w.toFloat(), h.toFloat(), l.wall); d.box(0f, h * (if (Frame.tall(w, h)) .8f else .71f), w.toFloat(), h.toFloat(), l.floor)
+        val f = Frame.card(w, h)
+        d.disc(f.x(.0), f.ground(.0) - f.unit * .05f, f.unit * 1.2f, l.rug, f.unit * .28f)
         return bmp
     }
 

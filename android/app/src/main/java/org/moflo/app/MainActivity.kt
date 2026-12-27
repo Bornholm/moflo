@@ -53,12 +53,26 @@ import org.moflo.gl.Room
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        language = resources.configuration.locales[0].toLanguageTag()
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if (BuildConfig.DEBUG) Debug.apply(this, intent)
         setContent { MofloTheme { App() } }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (BuildConfig.DEBUG) { Debug.apply(this, intent); recreate() } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (BuildConfig.DEBUG) { Debug.apply(this, intent); restart() } }
+
+    /**
+     * Android 15 garde l'ancienne fenêtre quand il recrée un écran, et perd au
+     * passage l'affichage bord à bord : on repart d'un écran neuf.
+     */
+    private fun restart() { finish(); startActivity(Intent(this, MainActivity::class.java)); @Suppress("DEPRECATION") overridePendingTransition(0, 0) }
+
+    private var language: String? = null
+
+    override fun onConfigurationChanged(now: android.content.res.Configuration) {
+        super.onConfigurationChanged(now)
+        if (now.locales[0].toLanguageTag() != language) restart()
+    }
 
     override fun onStop() { super.onStop(); Home.of(this).save(); Widget.refresh(this) }
 }

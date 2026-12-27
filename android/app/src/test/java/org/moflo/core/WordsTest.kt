@@ -99,3 +99,25 @@ class MotionTest {
         }
     }
 }
+
+class CodeTest {
+    /** Le code affiché, photographié de travers, sombre et bruité, comme dans une cour. */
+    @Test
+    fun `un code photographie se relit`() {
+        val size = 480; var read = 0
+        for (k in 0 until 40) {
+            val card = Card(Sheet.freshSeed(java.util.Random(k.toLong())), k, setOf(Trick.WAVE), listOf(Topic.SEA), emptySet())
+            val m = com.google.zxing.qrcode.QRCodeWriter().encode(card.encode(), com.google.zxing.BarcodeFormat.QR_CODE, 0, 0)
+            val r = java.util.Random(k.toLong()); val a = k * .37; val scale = 230.0 / m.width
+            val y = ByteArray(size * size) { i ->
+                val dx = i % size - 240.0; val dy = i / size - 240.0
+                val u = (dx * Math.cos(a) + dy * Math.sin(a)) / scale + m.width / 2.0; val v = (-dx * Math.sin(a) + dy * Math.cos(a)) / scale + m.height / 2.0
+                val dark = u >= 0 && v >= 0 && u < m.width && v < m.height && m[u.toInt(), v.toInt()]
+                ((if (dark) 40 else 130) + r.nextGaussian() * 12).toInt().coerceIn(0, 255).toByte()
+            }
+            val source = com.google.zxing.PlanarYUVLuminanceSource(y, size, size, 0, 0, size, size, false)
+            try { if (Card.decode(com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(source)), mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true)).text) == card) read++ } catch (_: com.google.zxing.ReaderException) {}
+        }
+        assertTrue("$read sur 40", read >= 36)
+    }
+}
