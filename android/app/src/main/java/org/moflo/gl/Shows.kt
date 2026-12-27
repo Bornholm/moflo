@@ -23,7 +23,18 @@ sealed interface Cue {
     data object Hatched : Cue
     data class Beat(val first: Boolean, val act: Act) : Cue
     data object Over : Cue
+    data class Score(val points: Int) : Cue
+    /** Jeu des gestes : lequel vient d'être joué. */
+    data class Move(val index: Int) : Cue
+    /** À toi, ou à elle. */
+    data class Turn(val yours: Boolean) : Cue
+    data class Kick(val hard: Boolean) : Cue
+    data object Missed : Cue
+    data object Knock : Cue
 }
+
+/** Où est la tête à l'écran, en fractions. Écrit par le rendu, lu par l'interface. */
+class Spot { @Volatile var x = .5f; @Volatile var y = .4f; @Volatile var known = false }
 
 enum class Touch { DOWN, MOVE, UP }
 
@@ -36,6 +47,23 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     protected var frame = Frame(1, 1)
     protected var time = .0
     private val bits = ArrayList<Bit>()
+
+    val head = Spot()
+
+    /** Suit la créature sans trembler à chaque petit bond : on doit pouvoir lire. */
+    protected fun follow(a: Actor, b: Gl.Body, dt: Double) {
+        val s = frame.unit * frame.scale(a.pose.depth)
+        val x = frame.x(a.pose.x) / frame.w; val y = (frame.ground(a.pose.depth) - s * b.crown * (if (a.asleep) .84f else 1f)) / frame.h
+        val k = if (head.known) (1 - kotlin.math.exp(-dt * 7)).toFloat() else 1f
+        head.x += (x - head.x) * k; head.y += (y - head.y) * k; head.known = true
+    }
+
+    /** La balle et son ombre, qui se resserre quand elle monte. */
+    protected fun ball(gl: Gl, toy: Gl.Solid, ball: Ball, night: Float = 0f) {
+        val y = frame.ground(ball.depth); val s = frame.unit * frame.scale(ball.depth); val up = min(1f, ball.y.toFloat() / 3)
+        gl.shadow(frame.x(ball.x), y, s * (.52f - .22f * up), .38f - .2f * up)
+        toy.draw(frame.x(ball.x), y - s * (.19f * ball.squash.toFloat() + ball.y.toFloat()), s, night, Math.toDegrees(ball.turn).toFloat(), 20f, ball.squash.toFloat())
+    }
 
     protected fun tell(c: Cue) { main.post { cue(c) } }
 
@@ -69,6 +97,7 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
         val x = frame.x(p.x); val y = frame.ground(p.depth); val s = frame.unit * frame.scale(p.depth)
         gl.shadow(x, y, s * 2f * b.growth.size.toFloat() * (1 - .35f * min(1f, p.lift.toFloat())), .42f - .2f * min(1f, p.lift.toFloat()))
         b.draw(p, x, y, s, night)
+        follow(a, b, dt)
     }
 
     /** Au-dessus de la tête. */
@@ -85,6 +114,10 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
     private var decor: List<Any?> = emptyList()
     private val ball = Ball()
     private var toy: Gl.Solid? = null
+    private var rally: Rally? = null
+    /** Échanges depuis la dernière pause : après quelques-uns, elle souffle. */
+    private var volley = 0
+    private var breather = .0
     private var sync = .0
     private var activity = Activity.WINDOW
     private var night = .0
@@ -130,7 +163,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now)) } ?: return
         val emblem = v.topics.firstOrNull().takeIf { v.stage == Stage.GROWN }
         val want = listOf(v.sheet.seed, (v.growth.age * 40).toInt(), v.worn, emblem)
-        if (want != key) { body?.free(); body = gl.Body(v.sheet, v.growth, v.worn, emblem); key = want }
+        if (want != key) { body?.free(); body = gl.Body(v.sheet, v.growth, v.worn, emblem); key = want; rally = null }
         val a = actor ?: Actor(v.sheet).also { actor = it; it.emit = { p -> val (x, y) = over(it, body!!); puff(p, x, y) }; it.place(.0, .32); pose(it, v.activity) }
         a.mood = v.mood; a.tired = v.fatigue
         // Seul un grognon boude, et c'est son charme : une absence n'est jamais reprochée.
@@ -175,8 +208,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val m = meal
         if (ball.live) {
             if (!held) ball.update(dt)
-            val y = frame.ground(ball.depth); val s = frame.unit * frame.scale(ball.depth)
-            val draw = { gl.shadow(frame.x(ball.x), y, s * .5f, .35f); toy!!.draw(frame.x(ball.x), y - s * (.19f + ball.y.toFloat()), s, n, Math.toDegrees(ball.turn).toFloat(), 20f) }
+            val draw = { ball(gl, toy!!, ball, n) }
             if (ball.depth > a.pose.depth) { draw(); actor(gl, a, b, dt, n) } else { actor(gl, a, b, dt, n); draw() }
         } else actor(gl, a, b, dt, n)
         if (m != null) {
@@ -223,18 +255,19 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (sleepy && time > attention) { if (!near(a, .0, .32)) a.goTo(.0, .32, .6); return }
 
         // La balle lancée passe avant le reste.
-        if (ball.live && !held && (activity == Activity.BALL || !ball.still || time < attention)) {
-            val d = ball.x - a.pose.x
-            a.watch = d.coerceIn(-1.0, 1.0) to -.4
-            if (a.clip == null) {
-                a.goTo(ball.x - if (d > 0) .3 else -.3, ball.depth, 2.0)
-                a.facing = if (d > 0) .8 else -.8
-                if (abs(d) < .5 && abs(ball.depth - a.pose.depth) < .14 && ball.y < .7) {
-                    if (activity == Activity.BALL || random.nextDouble() < .7) { ball.toss(between(-1.6, 1.6), between(1.4, 3.0), between(-.35, .35)); a.bump(2.5); tell(Cue.Caught) } else { a.play(Clip.JUMP); ball.vx *= .3 }
-                }
+        if (ball.live && (activity == Activity.BALL || !ball.still || held || time < attention)) {
+            val r = rally ?: rally(a, body!!)
+            if (held) { a.strafe = true; a.watch = ((ball.x - a.pose.x) / 1.1).coerceIn(-1.0, 1.0) to ((ball.y - 1) / 1.5).coerceIn(-1.0, 1.0); a.facing = ((ball.x - a.pose.x) * .8).coerceIn(-.8, .8); if (a.idle && time > pauseUntil) { pauseUntil = time + 1.6; a.play(Clip.JUMP) }; return }
+            // Personne ne l'a rattrapée : au rebond, elle va la chercher.
+            if (!r.mine && ball.bounces > landed) r.mine = true
+            if (time < breather) {
+                a.strafe = true; a.facing = -.2; a.watch = if (sin(time * 1.3) > 0) .0 to .15 else (ball.x - a.pose.x).coerceIn(-1.0, 1.0) to -.5
+                return
             }
+            r.step(dt)
             return
         }
+        a.strafe = false
 
         if (time < attention) {
             a.goTo(a.pose.x.coerceIn(-.35, .35), .08, 1.5)
@@ -251,7 +284,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             Activity.WINDOW -> { a.goTo(.78, .95); a.facing = 2.6; if (random.nextDouble() < .3) a.play(Clip.PEEK) }
             Activity.STUDY -> { a.goTo(-.75, .95); a.facing = -2.3; a.play(if (random.nextBoolean()) Clip.SNIFF else Clip.TILT) }
             Activity.SING, Activity.DANCE -> { a.goTo(.0, .32); a.facing = -.4; a.play(Clip.valueOf(activity.name)) }
-            Activity.BALL -> { if (!ball.live) { ball.x = 1.4; ball.depth = .3; ball.toss(-1.4, 1.0, .0) } else ball.toss(between(-.8, .8), 1.5, between(-.2, .2)) }
+            Activity.BALL -> { if (!ball.live) { ball.x = 1.4; ball.depth = .3; ball.toss(-1.4, 1.0, .0) } }
             Activity.STRETCH -> { a.play(Clip.STRETCH); a.play(Clip.YAWN) }
             Activity.WAIT -> { a.goTo(between(-.2, .2), .02); a.facing = between(-.4, .4); if (random.nextDouble() < .5) a.play(if (random.nextDouble() < .6) Clip.TILT else Clip.JUMP); a.watch = .0 to .2 }
             Activity.BEG -> { a.goTo(.0, .05); a.facing = -.2; a.play(if (random.nextBoolean()) Clip.JUMP else Clip.WAVE) }
@@ -259,6 +292,27 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
             Activity.SLEEP, Activity.DOZE -> {}
         }
     }
+
+    private var landed = 0
+
+    /** Quelqu'un est là : elle lui renvoie la balle. Seule, elle jongle, puis la lance au loin et court après. */
+    private fun rally(a: Actor, b: Gl.Body) = Rally(a, ball, b.height.toDouble(), b.growth.size, random).also { r ->
+        r.skill = home.ask { skill(Game.PASS) } ?: .9
+        r.target = {
+            landed = ball.bounces; volley++
+            val here = time < attention && inApp
+            r.solo = !here
+            if (volley >= 5 + random.nextInt(3)) { volley = 0; breather = time + between(2.5, 4.5) }
+            if (here) Aim(between(-.6, .6), .0, b.height + between(.5, 1.1))
+            else if (random.nextDouble() < .7) Aim((a.pose.x + between(-.45, .45)).coerceIn(-.9, .9), between(.2, .45), b.height + between(.8, 1.3), b.height + Actor.HEADER_LIFT)
+            else Aim(between(-1.1, 1.1), between(.05, .7), between(.7, 1.4))
+        }
+        r.onHit = { c -> tell(Cue.Kick(c == Clip.HEADER)); if (volley == 0) { tell(Cue.Caught); puffs(a, Puff.STAR, 3); if (random.nextDouble() < .6) a.play(Clip.JUMP) } }
+        r.onMiss = { tell(Cue.Missed); puffs(a, Puff.DROP, 1) }
+        rally = r
+    }
+
+    private fun puffs(a: Actor, p: Puff, n: Int) { val (x, y) = over(a, body ?: return); repeat(n) { puff(p, x, y) } }
 
     private fun whims(a: Actor) {
         if (time < whimAt || a.clip != null) return
@@ -301,8 +355,15 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val f = home.tell { play(System.currentTimeMillis()) } ?: return
         val a = actor ?: return
         if (f == Feeling.SURPRISED) react(a, f)
-        ball.x = .0; ball.depth = .0; ball.y = .6; ball.toss(between(.6, 1.7) * if (random.nextBoolean()) 1 else -1, 2.6, .45)
+        ball.x = between(-.5, .5); ball.depth = .0; ball.y = .5; serve(a)
         attention = time + 25; sync = .0
+    }
+
+    /** Une cloche vers elle, à hauteur de tête. */
+    private fun serve(a: Actor) {
+        val h = body?.height?.toDouble() ?: 1.5
+        (rally ?: rally(a, body ?: return)).mine = true; breather = .0; volley = 0
+        ball.lob((a.pose.x + between(-.4, .4)).coerceIn(-.9, .9), .3, h + 1.2, h + Actor.HEADER_LIFT)
     }
 
     fun perform(t: Trick) { actor?.let { it.now(Clip.of(t)); attention = time + 7 } }
@@ -326,7 +387,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         when (what) {
             Touch.DOWN -> {
                 downAt = time; travel = .0; stroke = .0; speedX = .0; speedY = .0
-                if (ball.live && hypot(x - bx, y - by) < u * .42) held = true
+                if (ball.live && hypot(x - bx, y - by) < u * .5) held = true
                 else if (onIt) { petting = true; pettedSince = .0; a.halt() }
             }
             Touch.MOVE -> {
@@ -344,7 +405,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                 }
             }
             Touch.UP -> {
-                if (held) { held = false; ball.toss(speedX.coerceIn(-3.2, 3.2), speedY.coerceIn(-1.0, 4.5), .12); home.tell { play(System.currentTimeMillis()) }; attention = time + 25 }
+                if (held) { held = false; if (travel < .15) serve(a) else { rally?.mine = true; breather = .0; volley = 0; ball.toss(speedX.coerceIn(-3.2, 3.2), speedY.coerceIn(-1.0, 4.5), .12) }; tell(Cue.Kick(false)); home.tell { play(System.currentTimeMillis()) }; attention = time + 25 }
                 else if (petting) { if (travel < .15) { a.bump(-3.0); pet(a, up) } }
                 else if (travel < .15 && time - downAt < .4) {
                     // Un petit tap sur le sol : elle vient voir.

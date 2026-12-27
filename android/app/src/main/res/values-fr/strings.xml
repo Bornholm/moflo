@@ -74,4 +74,23 @@
     <string name="care_open_text">Quel que soit le sujet, des gens sont là pour écouter. Si tu es en danger, appelle les secours.</string>
     <string name="care_open_title">Quelqu’un peut t’écouter</string>
     <plurals name="age"><item quantity="one">Né il y a %d jour</item><item quantity="many">Né il y a %d jours</item><item quantity="other">Né il y a %d jours</item></plurals>
+    <string name="play">Jouer</string>
+    <string name="ball_about">Lance-la, il te la renvoie</string>
+    <string name="best">Record : %1$d</string>
+    <string name="pass_title">Les passes</string>
+    <string name="pass_about">La balle ne doit pas toucher le sol</string>
+    <string name="pass_help">Touche la balle avant qu’elle tombe</string>
+    <string name="boxes_title">Les cartons</string>
+    <string name="boxes_about">Ne le quitte pas des yeux</string>
+    <string name="boxes_help">Sous quel carton est-il ?</string>
+    <string name="boxes_watch">Suis bien son carton</string>
+    <string name="echo_title">Fais comme moi</string>
+    <string name="echo_about">Refais ses gestes dans l’ordre</string>
+    <string name="echo_help">À toi !</string>
+    <string name="echo_watch">Regarde-le bien</string>
+    <string name="game_over">%1$d, bien joué !</string>
+    <string name="game_zero">On réessaie ?</string>
+    <string name="game_record">Nouveau record : %1$d !</string>
+    <string name="again">Rejouer</string>
+    <string name="score">Score : %1$d</string>
 </resources>

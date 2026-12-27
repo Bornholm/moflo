@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -156,8 +157,48 @@ fun Tag(text: String, color: Color, onClick: (() -> Unit)? = null) {
 fun Bubble(text: String, modifier: Modifier = Modifier, mine: Boolean = false) {
     Text(
         text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Cream else Ink,
-        modifier = modifier.clip(if (mine) RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp) else RoundedCornerShape(24.dp, 24.dp, 24.dp, 6.dp)).background(if (mine) Ink else Cream).padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = modifier.clip(if (mine) RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp) else RoundedCornerShape(24.dp)).background(if (mine) Ink else Cream).padding(horizontal = 18.dp, vertical = 12.dp),
     )
+}
+
+/**
+ * Une parole, posée au-dessus de la tête et qui la suit. La pointe vise
+ * toujours la tête, même quand la bulle bute contre un bord.
+ */
+@Composable
+fun HeadBubble(spot: org.moflo.gl.Spot, text: String?, modifier: Modifier = Modifier, lift: Int = 0) {
+    var last by remember { mutableStateOf("") }
+    if (text != null) last = text
+    var x by remember { mutableFloatStateOf(spot.x) }
+    var y by remember { mutableFloatStateOf(spot.y) }
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (text != null) 1f else 0f, if (text != null) androidx.compose.animation.core.spring(.6f, 500f) else androidx.compose.animation.core.tween(180), label = "bulle")
+    val visible = text != null || shown > .01f
+    LaunchedEffect(visible) { while (visible) androidx.compose.runtime.withFrameNanos { x = spot.x; y = spot.y } }
+    if (!visible) return
+    val top = WindowInsets.safeDrawing.getTop(androidx.compose.ui.platform.LocalDensity.current)
+    androidx.compose.ui.layout.Layout(
+        content = {
+            Bubble(last, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+            androidx.compose.foundation.Canvas(Modifier.size(24.dp, 14.dp)) {
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); quadraticTo(size.width * .6f, size.height * .4f, size.width * .5f, size.height); quadraticTo(size.width * .4f, size.height * .4f, 0f, 0f) }, Cream)
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+    ) { parts, limits ->
+        val w = limits.maxWidth; val h = limits.maxHeight; val edge = 14.dp.roundToPx()
+        val bubble = parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = minOf(290.dp.roundToPx(), w - 2 * edge)))
+        val tail = parts[1].measure(androidx.compose.ui.unit.Constraints())
+        layout(w, h) {
+            val hx = (x * w).toInt(); val hy = (y * h).toInt() - lift - 4.dp.roundToPx()
+            val by = (hy - tail.height - bubble.height).coerceAtLeast(top + 72.dp.roundToPx())
+            val bx = (hx - bubble.width / 2).coerceIn(edge, w - edge - bubble.width)
+            val tx = (hx - tail.width / 2).coerceIn(bx + 18.dp.roundToPx(), maxOf(bx + 18.dp.roundToPx(), bx + bubble.width - 18.dp.roundToPx() - tail.width))
+            // Elle sort de la tête : tout grandit depuis la pointe.
+            fun grow(px: Int, py: Int): androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { scaleX = .5f + .5f * shown; scaleY = .5f + .5f * shown; alpha = shown.coerceIn(0f, 1f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin((hx - px) / size.width, (by + bubble.height + tail.height - py) / size.height) }
+            bubble.placeWithLayer(bx, by, layerBlock = grow(bx, by))
+            tail.placeWithLayer(tx, by + bubble.height - 1, layerBlock = grow(tx, by + bubble.height - 1))
+        }
+    }
 }
 
 // ---- Portraits : dessinés hors écran, gardés en mémoire ----

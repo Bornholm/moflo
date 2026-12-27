@@ -228,6 +228,24 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         return if (l.fatigue > .85) Feeling.SLEEPY else Feeling.DELIGHT
     }
 
+    /** On commence une partie : elle se réveille s'il le faut. */
+    fun begin(now: Long) { if (asleep()) wake(now) }
+
+    /** De 0 à 1 : les premières parties, elle rate souvent ; à force de jouer ensemble, presque plus. */
+    fun skill(g: Game) = 1 - .3 * kotlin.math.exp(-life.played[g.ordinal] / 8)
+
+    /** Fin de partie. Vrai si c'est un record. */
+    fun played(g: Game, score: Int, now: Long): Boolean {
+        val l = life; val i = g.ordinal
+        l.played[i] += 1.0
+        if (l.boredom > .25) l.moments++
+        l.boredom *= .5; l.longing *= .8
+        l.fatigue = min(1.0, l.fatigue + .03)
+        val record = score > l.best[i]
+        if (record) { l.best[i] = score.toDouble(); if (score >= 3) l.remember(Event.RECORD, "${g.name}:$score", now) }
+        return record
+    }
+
     /** Un sujet abordé. Vrai quand il devient un centre d'intérêt. */
     fun hear(topics: Collection<Topic>, now: Long): Topic? {
         var fresh: Topic? = null

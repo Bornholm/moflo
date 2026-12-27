@@ -9,6 +9,9 @@ enum class Activity { SLEEP, DOZE, WANDER, WINDOW, SING, DANCE, BALL, STUDY, STR
 /** Un petit comportement, que l'on peut encourager d'une caresse : il devient un tour. */
 enum class Trick { SPIN, JUMP, WAVE, DANCE, ROLL, SING }
 
+/** Les jeux à deux. */
+enum class Game { PASS, BOXES, ECHO }
+
 enum class Food { BERRY, CARROT, COOKIE, CHEESE, SOUP, MELON }
 
 enum class Topic { MUSIC, SPORT, GAMES, ANIMALS, ART, SPACE, FOOD, SCHOOL, SCREEN, BOOKS, NATURE, STYLE, DANCE, SEA, SCIENCE, FRIENDS }
@@ -18,7 +21,7 @@ enum class Zone { HEAD, CHEEK, BELLY, BACK }
 enum class Stage { BABY, KID, GROWN }
 
 /** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
-enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE }
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD }
 
 data class Memory(val at: Long, val event: Event, val arg: String)
 
@@ -69,6 +72,9 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     val meals = DoubleArray(Food.entries.size)
     val tricks = DoubleArray(Trick.entries.size)
     val topics = DoubleArray(Topic.entries.size)
+    /** Meilleurs scores et parties jouées : il progresse en jouant avec toi. */
+    val best = DoubleArray(Game.entries.size)
+    val played = DoubleArray(Game.entries.size)
     val worn = LinkedHashSet<Accessory>()
     val journal = ArrayList<Memory>()
     val friends = ArrayList<Friend>()
@@ -97,6 +103,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("visits", JSONArray(visits.toList()))
         put("petting", named(Zone.entries, petting)); put("meals", named(Food.entries, meals))
         put("tricks", named(Trick.entries, tricks)); put("topics", named(Topic.entries, topics))
+        put("best", named(Game.entries, best)); put("played", named(Game.entries, played))
         put("worn", JSONArray(worn.map { it.name }))
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
@@ -121,6 +128,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 o.getJSONArray("visits").let { for (i in visits.indices) visits[i] = it.optDouble(i, .0) }
                 read(o.optJSONObject("petting"), Zone.entries, petting); read(o.optJSONObject("meals"), Food.entries, meals)
                 read(o.optJSONObject("tricks"), Trick.entries, tricks); read(o.optJSONObject("topics"), Topic.entries, topics)
+                read(o.optJSONObject("best"), Game.entries, best); read(o.optJSONObject("played"), Game.entries, played)
                 o.optJSONArray("worn")?.let { a -> for (i in 0 until a.length()) of<Accessory>(a.getString(i))?.let(worn::add) }
                 o.optJSONArray("journal")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> of<Event>(m.getString(1))?.let { e -> journal.add(Memory(m.getLong(0), e, m.getString(2))) } } }
                 o.optJSONArray("friends")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> Card.decode(m.getString(0))?.let { c -> friends.add(Friend(c, m.getLong(1), m.getLong(2), m.getInt(3))) } } }

@@ -211,11 +211,11 @@ class Gl(private val detail: Int) {
         private val vbo = buffer(data)
         private val count = data.size / Mesh.STRIDE
 
-        fun draw(x: Float, y: Float, unit: Float, night: Float = 0f, roll: Float = 0f, yaw: Float = 0f, squash: Float = 1f, burst: Float = 0f, alpha: Float = 1f) {
+        fun draw(x: Float, y: Float, unit: Float, night: Float = 0f, roll: Float = 0f, yaw: Float = 0f, squash: Float = 1f, burst: Float = 0f, alpha: Float = 1f, pitch: Float = 0f) {
             solidPass(plain, vbo)
             glEnable(GL_DEPTH_TEST); if (alpha < 1) glEnable(GL_BLEND) else glDisable(GL_BLEND)
             glClear(GL_DEPTH_BUFFER_BIT)
-            Matrix.setIdentityM(m, 0); Matrix.rotateM(m, 0, roll, 0f, 0f, 1f); Matrix.scaleM(m, 0, 1 / squash, squash, 1f); Matrix.rotateM(m, 0, yaw, 0f, 1f, 0f)
+            Matrix.setIdentityM(m, 0); if (pitch != 0f) Matrix.rotateM(m, 0, pitch, 1f, 0f, 0f); Matrix.rotateM(m, 0, roll, 0f, 0f, 1f); Matrix.scaleM(m, 0, 1 / squash, squash, 1f); Matrix.rotateM(m, 0, yaw, 0f, 1f, 0f)
             camera(plain, x, y, unit, night)
             glUniformMatrix4fv(plain.u("M"), 1, false, m, 0); glUniform1f(plain.u("burst"), burst); glUniform1f(plain.u("alpha"), alpha)
             glDrawArrays(GL_TRIANGLES, 0, count)
@@ -233,6 +233,8 @@ class Gl(private val detail: Int) {
         private val iris = texture(paint.iris(detail), mip = true)
         private val skin = texture(paint.skin(detail / 2), mip = true)
         val height = mesh.headTop * growth.size.toFloat()
+        /** Le point le plus haut, oreilles et bonnet compris : les bulles se posent au-dessus. */
+        val crown = listOf(Part.HEAD, Part.EAR_LEFT, Part.EAR_RIGHT).maxOf { p -> mesh.ranges.getValue(p).maxOfOrNull { mesh.vertices[it * Mesh.STRIDE + 1] } ?: 0f }.coerceIn(mesh.headTop, mesh.headTop * 1.4f) * growth.size.toFloat()
 
         // Un visage n'est peint que la première fois qu'il sert.
         private fun face(l: Look) = faces[l.ordinal] ?: texture(paint.face(detail, l), mip = true).also { faces[l.ordinal] = it }
@@ -254,7 +256,7 @@ class Gl(private val detail: Int) {
             Matrix.rotateM(base, 0, 7.4f, 1f, 0f, 0f)
             Matrix.translateM(base, 0, 0f, p.lift.toFloat(), 0f)
             // Le roulis tourne autour du milieu du corps ; un petit penché, autour des pieds.
-            val mid = if (kotlin.math.abs(p.roll) > .6) height * .5f else 0f
+            val mid = height * .5f * (1 - kotlin.math.cos(p.roll).toFloat()) / 2
             Matrix.translateM(base, 0, 0f, mid, 0f); Matrix.rotateM(base, 0, deg(p.roll), 0f, 0f, 1f); Matrix.translateM(base, 0, 0f, -mid, 0f)
             Matrix.scaleM(base, 0, s * spread, s * q, s * spread)
             Matrix.rotateM(base, 0, deg(p.yaw), 0f, 1f, 0f)

@@ -104,6 +104,17 @@ class Mesh private constructor(val vertices: FloatArray, val ranges: Map<Part, I
             s.faces.forEachIndexed { i, t -> out.tri(mul(s.points[t[0]], r), mul(s.points[t[1]], r), mul(s.points[t[2]], r), rgb(colors[i % colors.size])) }
             return out.array()
         }
+
+        /** Un carton posé sur le sol, plus sombre sur les côtés, avec sa bande adhésive. */
+        fun box(w: Double, h: Double, d: Double, card: Int, tape: Int): FloatArray {
+            val out = Floats(); val x = w / 2; val z = d / 2
+            fun quad(a: V, b: V, c: V, e: V, col: Int) { out.tri(a, b, c, rgb(col)); out.tri(a, c, e, rgb(col)) }
+            fun face(l: Double, r: Double, lo: Double, hi: Double, at: Double, col: Int) = quad(v(l, lo, at), v(r, lo, at), v(r, hi, at), v(l, hi, at), col)
+            face(-x, x, .0, h, z, card); face(-w * .09, w * .09, h * .55, h, z + .004, tape)
+            quad(v(x, .0, z), v(x, .0, -z), v(x, h, -z), v(x, h, z), card); quad(v(-x, .0, -z), v(-x, .0, z), v(-x, h, z), v(-x, h, -z), card)
+            quad(v(-x, h, z), v(x, h, z), v(x, h, -z), v(-x, h, -z), card); quad(v(-w * .09, h + .004, z), v(w * .09, h + .004, z), v(w * .09, h + .004, -z), v(-w * .09, h + .004, -z), tape)
+            return out.array()
+        }
     }
 
     private class Floats {

@@ -66,6 +66,11 @@ class Speech(private val lang: Lang) {
             Event.TRICK -> name(Trick.valueOf(m.arg)).let { t("Sait maintenant : $it.", "Has learned to $it.", "Ya sabe $it.") }
             Event.TOPIC -> name(Topic.valueOf(m.arg)).let { t("Nouvelle passion : $it.", "New passion: $it.", "Nueva pasión: $it.") }
             Event.MET -> t("A joué dans la cour avec ${m.arg}.", "Played in the yard with ${m.arg}.", "Jugó en el patio con ${m.arg}.")
+            Event.RECORD -> m.arg.substringAfter(':').let { n -> when (Game.valueOf(m.arg.substringBefore(':'))) {
+                Game.PASS -> t("Record à vous deux : $n passes.", "Your record together: $n passes.", "Récord de los dos: $n pases.")
+                Game.BOXES -> t("Retrouvé $n fois de suite sous les cartons.", "Found $n times in a row under the boxes.", "Lo encontraste $n veces seguidas bajo las cajas.")
+                Game.ECHO -> t("Une suite de $n gestes, sans se tromper.", "A chain of $n moves, no mistakes.", "Una serie de $n gestos, sin error.")
+            } }
             Event.STAGE -> if (m.arg == Stage.KID.name) t("A dit ses premiers mots.", "Said the first words.", "Dijo sus primeras palabras.") else t("A bien grandi.", "Is all grown up.", "Ya creció.")
         }
     }

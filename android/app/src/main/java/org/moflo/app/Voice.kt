@@ -59,6 +59,10 @@ class Voice(private val context: Context, sheet: Sheet, young: Double) {
         }
     }
 
+    /** Quatre notes pour le jeu des gestes. */
+    fun tone(i: Int) = play(listOf(Note(pitch * 2.0.pow(doubleArrayOf(.0, 4.0, 7.0, 12.0)[i % 4] / 12), .26, .05)))
+    fun tick(high: Boolean) = play(listOf(Note(pitch * if (high) 1.5 else .9, .06, .5)))
+
     private class Note(val hz: Double, val seconds: Double, val glide: Double)
 
     private fun play(notes: List<Note>) {

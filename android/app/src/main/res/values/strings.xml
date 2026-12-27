@@ -74,4 +74,23 @@
     <string name="care_open_text">Whatever it’s about, there are people whose job is to listen. If you’re in danger, call the emergency services.</string>
     <string name="care_open_title">Someone can listen</string>
     <plurals name="age"><item quantity="one">Born %d day ago</item><item quantity="other">Born %d days ago</item></plurals>
+    <string name="play">Play</string>
+    <string name="ball_about">Throw it, it comes right back</string>
+    <string name="best">Best: %1$d</string>
+    <string name="pass_title">Passing</string>
+    <string name="pass_about">Don’t let the ball touch the floor</string>
+    <string name="pass_help">Tap the ball before it lands</string>
+    <string name="boxes_title">Boxes</string>
+    <string name="boxes_about">Don’t lose sight of him</string>
+    <string name="boxes_help">Which box is he under?</string>
+    <string name="boxes_watch">Follow his box</string>
+    <string name="echo_title">Copy me</string>
+    <string name="echo_about">Repeat his moves in order</string>
+    <string name="echo_help">Your turn!</string>
+    <string name="echo_watch">Watch closely</string>
+    <string name="game_over">%1$d, nice one!</string>
+    <string name="game_zero">Try again?</string>
+    <string name="game_record">New record: %1$d!</string>
+    <string name="again">Play again</string>
+    <string name="score">Score: %1$d</string>
 </resources>
