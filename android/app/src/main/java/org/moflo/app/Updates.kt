@@ -19,7 +19,7 @@ object Updates {
         try {
             val link = URL(Release.LATEST).openConnection() as HttpURLConnection
             try {
-                link.connectTimeout = 8000; link.readTimeout = 8000
+                link.connectTimeout = 20_000; link.readTimeout = 20_000
                 link.setRequestProperty("Accept", "application/vnd.github+json")
                 link.setRequestProperty("User-Agent", "Moflo")
                 val code = link.responseCode
