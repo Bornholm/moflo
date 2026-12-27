@@ -70,6 +70,9 @@ class PlayTest {
             assertEquals(25, g.score); assertFalse(g.over)
             repeat(600) { g.step(1 / 30.0); a.update(1 / 30.0) }
             assertTrue(g.over); assertEquals(1, ended)
+            // Sans une seule passe, la partie attend.
+            val lazy = PassGame(Actor(Sheet.of("graine$k"), rnd(k)).also { me -> repeat(5) { me.update(.03) } }, Ball(), 1.5, .8, 1.0, rnd(k))
+            repeat(900) { lazy.step(1 / 30.0) }; assertFalse(lazy.over)
         }
     }
 

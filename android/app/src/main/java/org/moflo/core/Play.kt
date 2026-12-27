@@ -176,11 +176,17 @@ class PassGame(private val a: Actor, private val ball: Ball, private val head: D
     /** La balle est-elle à toi ? */
     val yours get() = !over && !rally.mine
 
+    /** Le temps de s'installer avant la première balle. */
+    private var ready = 1.6
+
     fun step(dt: Double) {
+        if (ready > 0) { ready -= dt; a.watch = .0 to .15; a.facing = .3; return }
         ball.gravity = Ball.GRAVITY * min(1.9, .82 + score * .04)
         rally.hurry = 2.4 * sqrt(ball.gravity / Ball.GRAVITY) + .2
         if (over) return
         ball.update(dt)
+        // Tant qu'on n'a pas réussi une passe, rien n'est perdu : elle va rechercher la balle.
+        if (yours && ball.bounces > floor && score == 0) rally.mine = true
         if (yours && ball.bounces > floor) { over = true; a.watch = .0 to .2; a.facing = -.3; a.play(if (score > 0) Clip.LAUGH else Clip.TILT); onOver(); return }
         rally.step(dt)
         // La passe faite, elle revient au milieu et attend.
@@ -215,7 +221,7 @@ class BoxGame(private val a: Actor, private val gap: Double, private val random:
         private set
     var score = 0
         private set
-    val covered get() = boxes[hidden].lift < 1.2 && step != Step.PLACE
+    val covered get() = boxes[hidden].lift < .25 && step != Step.PLACE
     var onScore: (Int) -> Unit = {}
     var onOver: () -> Unit = {}
     var onTurn: (Boolean) -> Unit = {}
@@ -283,7 +289,7 @@ class BoxGame(private val a: Actor, private val gap: Double, private val random:
         go(Step.MIX); onMove()
     }
 
-    private fun reveal(c: Clip) { a.place(boxes[hidden].x, .3); a.facing = -.3; a.watch = .0 to .2; a.now(c) }
+    private fun reveal(c: Clip) { a.place(boxes[hidden].x, .08); a.facing = -.3; a.watch = .0 to .2; a.now(c) }
 
     fun pick(i: Int) {
         if (step != Step.PICK) return

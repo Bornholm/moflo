@@ -11,6 +11,8 @@ import org.moflo.core.*
 object Debug {
     var guest: Card? = null
     var game: Game? = null
+    /** Une main robot joue aux mini-jeux. */
+    var auto = false
 
     /** N'importe quel mot devient une graine valide. */
     private fun seed(word: String) = word.filter { it in Sheet.SEED_ALPHABET }.padEnd(Sheet.SEED_LENGTH, 'a').take(Sheet.SEED_LENGTH)
@@ -32,6 +34,7 @@ object Debug {
             i.getStringExtra("activity")?.let { life.activity = Activity.valueOf(it); life.until = now + HOUR }
             home.replace(brain)
         }
+        if (i.hasExtra("auto")) auto = i.getBooleanExtra("auto", false)
         i.getStringExtra("game")?.let { game = Game.valueOf(it) }
         i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(seed(it), 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }
         i.replaceExtras(null as android.os.Bundle?)

@@ -30,7 +30,9 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
     override fun start(gl: Gl) {
         val b = gl.Body(self.sheet, self.growth, self.worn, self.emblem); body = b
         toy = gl.Solid(Mesh.ball(intArrayOf(0xFF7D6B, 0xFFFAF0, 0xFF7D6B, 0xFFD166), Ball.RADIUS))
-        wide = 1.05 + .5 * self.growth.size; tall = b.height * .98
+        wide = 1.05 + .5 * self.growth.size; tall = b.height * .84
+        // Un peu plus petite ici, pour tenir sous son carton.
+        if (game == Game.BOXES) zoom = .78f
         // Trois teintes proches : on les distingue à l'arrêt, le jeu est de suivre le mouvement.
         if (game == Game.BOXES) crates = List(3) { gl.Solid(Mesh.box(wide, tall, wide * .7, 0xD9A66B, 0xFFE3B0)) }
         if (pass == null && boxes == null && echo == null) restart()
@@ -70,6 +72,7 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
 
     override fun frame(gl: Gl, dt: Double) {
         time += dt
+        if (org.moflo.app.Debug.auto) auto()
         gl.begin()
         val a = actor; val b = body ?: return
         when (game) {
@@ -82,7 +85,8 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
                 g.step(dt)
                 val order = g.boxes.indices.sortedByDescending { g.boxes[it].depth }
                 // Dessous d'abord : la créature n'existe à l'écran que si son carton se soulève.
-                if (g.covered) { a.update(dt); follow(a, b, dt) } else actor(gl, a, b, dt, 0f)
+                val front = a.pose.depth < .2
+                if (g.covered) { a.update(dt); follow(a, b, dt) } else if (!front) actor(gl, a, b, dt, 0f)
                 for (i in order) {
                     val c = g.boxes[i]; if (c.lift >= BoxGame.HIGH) continue
                     val x = frame.x(c.x); val y = frame.ground(c.depth); val s = frame.unit * frame.scale(c.depth)
@@ -90,9 +94,17 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
                     gl.shadow(x, y, s * wide.toFloat() * 1.35f * (1 - .4f * far), .4f - .3f * far)
                     crates[i].draw(x, y - s * c.lift.toFloat(), s, 0f, Math.toDegrees(c.tilt).toFloat(), 0f, pitch = 7.4f)
                 }
+                // Retrouvée, elle bondit devant les cartons.
+                if (!g.covered && front) actor(gl, a, b, dt, 0f)
             }
         }
         bits(gl, dt)
+    }
+
+    /** Version de développement : une main robot, qui passe par les mêmes gestes qu'un doigt. */
+    private fun auto() {
+        pass?.let { if (it.yours && ball.vy < 0 && ball.y < 1.1 && it.score < 12) touch(Touch.DOWN, frame.x(ball.x + .08) / frame.w.toDouble(), (frame.ground(ball.depth) - (ball.y + Ball.RADIUS) * frame.unit * frame.scale(ball.depth)) / frame.h) }
+        boxes?.let { if (it.step == BoxGame.Step.PICK) { val c = it.boxes[if (it.score < 3) it.hidden else (it.hidden + 1) % 3]; touch(Touch.DOWN, frame.x(c.x) / frame.w.toDouble(), (frame.ground(c.depth) - frame.unit * .6) / frame.h) } }
     }
 
     fun touch(what: Touch, fx: Double, fy: Double) {

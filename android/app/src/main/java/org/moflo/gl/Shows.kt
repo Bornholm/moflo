@@ -49,10 +49,12 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     private val bits = ArrayList<Bit>()
 
     val head = Spot()
+    /** Taille de la créature par rapport au décor. */
+    protected var zoom = 1f
 
     /** Suit la créature sans trembler à chaque petit bond : on doit pouvoir lire. */
     protected fun follow(a: Actor, b: Gl.Body, dt: Double) {
-        val s = frame.unit * frame.scale(a.pose.depth)
+        val s = frame.unit * frame.scale(a.pose.depth) * zoom
         val x = frame.x(a.pose.x) / frame.w; val y = (frame.ground(a.pose.depth) - s * b.crown * (if (a.asleep) .84f else 1f)) / frame.h
         val k = if (head.known) (1 - kotlin.math.exp(-dt * 7)).toFloat() else 1f
         head.x += (x - head.x) * k; head.y += (y - head.y) * k; head.known = true
@@ -94,14 +96,14 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     protected fun actor(gl: Gl, a: Actor, b: Gl.Body, dt: Double, night: Float) {
         a.update(dt)
         val p = a.pose
-        val x = frame.x(p.x); val y = frame.ground(p.depth); val s = frame.unit * frame.scale(p.depth)
+        val x = frame.x(p.x); val y = frame.ground(p.depth); val s = frame.unit * frame.scale(p.depth) * zoom
         gl.shadow(x, y, s * 2f * b.growth.size.toFloat() * (1 - .35f * min(1f, p.lift.toFloat())), .42f - .2f * min(1f, p.lift.toFloat()))
         b.draw(p, x, y, s, night)
         follow(a, b, dt)
     }
 
     /** Au-dessus de la tête. */
-    protected fun over(a: Actor, b: Gl.Body) = frame.x(a.pose.x) to frame.ground(a.pose.depth) - b.height * 1.02f * frame.unit * frame.scale(a.pose.depth)
+    protected fun over(a: Actor, b: Gl.Body) = frame.x(a.pose.x) to frame.ground(a.pose.depth) - b.height * 1.02f * zoom * frame.unit * frame.scale(a.pose.depth)
 
     override fun stop() {}
 }

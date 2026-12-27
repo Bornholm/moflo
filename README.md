@@ -34,5 +34,6 @@ La version de développement accepte des raccourcis :
       --ei moments 200 --es topics SPORT,SPACE --es tricks SPIN --es activity DANCE
     adb shell am start -n org.moflo.app/.MainActivity --es guest kiwi22   # une rencontre
     adb shell am start -n org.moflo.app/.MainActivity --ez egg true       # revenir à l'œuf
+    adb shell am start -n org.moflo.app/.MainActivity --es game PASS --ez auto true   # un mini-jeu (PASS, BOXES, ECHO), joué par un robot
 
 `seed` et `egg` remplacent la créature du téléphone.
