@@ -45,7 +45,7 @@
     <string name="widget_add">Ponerlo en la pantalla de inicio</string>
     <string name="sound">El sonido</string>
     <string name="sound_about">En silencio cuando tu teléfono está en silencio.</string>
-    <string name="privacy">Sin cuenta, sin anuncios. Lo que vive se queda en este teléfono, y en tu copia de Google si la activaste. El juego solo se conecta para preguntar a GitHub el número de la última versión.</string>
+    <string name="privacy">Sin cuenta, sin anuncios. Lo que vive se queda en este teléfono, y en tu copia de Google si la activaste. El juego solo se conecta para buscar una versión nueva en GitHub, y descargarla si quieres.</string>
     <string name="show_title">Muéstrale %1$s a tu amigo</string>
     <string name="show_help">Escanea tu código y luego tú el suyo. Sin red.</string>
     <string name="code">El código de %1$s</string>
@@ -190,9 +190,25 @@
     <string name="updates">Buscar versiones nuevas</string>
     <string name="updates_about">Una vez al día como máximo, en GitHub. No se envía nada sobre ti.</string>
     <string name="update_title">Salió la versión %1$s</string>
-    <string name="update_about">Tu navegador la descarga y luego abres el archivo. %1$s y sus recuerdos se quedan aquí: no desinstales el juego antes.</string>
-    <string name="update_get">Descargar</string>
-    <string name="hint_update">Salió una versión nueva. Está en el cuaderno.</string>
+    <string name="update_about">El juego la descarga y luego Android te pide confirmar. %1$s y sus recuerdos se quedan aquí.</string>
+    <string name="update_get">Instalar</string>
     <string name="licence">Moflo %1$s, software libre con licencia GNU GPL 3.0, sin garantía.</string>
     <string name="source">Ver el código fuente</string>
+    <string name="tab_life">Su vida</string>
+    <string name="tab_bond">Ustedes</string>
+    <string name="tab_things">Cosas</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="versions">Versiones nuevas</string>
+    <string name="about">Acerca de</string>
+    <string name="check_now">Buscar ahora</string>
+    <string name="check_busy">Buscando…</string>
+    <string name="check_same">Tienes la última versión.</string>
+    <string name="check_found">¡Salió una versión nueva!</string>
+    <string name="check_failed">GitHub no responde. ¿Está conectado el teléfono?</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_loading">Descargando…</string>
+    <string name="update_allow">Descargada. Si Android lo pide, permite que Moflo instale aplicaciones y luego confirma.</string>
+    <string name="update_failed">No funcionó. ¿Está conectado el teléfono?</string>
+    <string name="update_again">Reintentar</string>
+    <string name="update_page">Abrir la página en GitHub</string>
 </resources>

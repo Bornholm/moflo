@@ -34,16 +34,20 @@ private object Mixer {
         synchronized(lock) {
             if (mouth != null) parts.forEach { if (it.mouth === mouth) it.ending = true }
             // Au-delà, on n'entendrait qu'une bouillie, et les vieux téléphones peineraient.
-            if (parts.size < 10) parts += p
+            if (open && parts.size < 10) parts += p
             if (thread == null) thread = Thread(::run, "moflo-son").apply { priority = Thread.MAX_PRIORITY; isDaemon = true; start() }
             lock.notifyAll()
         }
         return p
     }
 
+    /** Tout finit en douceur, et plus rien ne commence, tant que le jeu n'est pas à l'écran. */
+    @Volatile var open = false
+        set(v) = synchronized(lock) { field = v; if (!v) parts.forEach { it.ending = true } }
+
     fun end(owner: Any) = synchronized(lock) { parts.forEach { if (it.mouth === owner) it.ending = true } }
 
-    private fun open(): AudioTrack? = try {
+    private fun output(): AudioTrack? = try {
         val least = AudioTrack.getMinBufferSize(Studio.RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -77,7 +81,7 @@ private object Mixer {
             }
             // Doux près du plafond : deux sons forts ensemble ne grésillent pas.
             for (k in 0 until BLOCK) { val v = sum[k]; val a = abs(v); out[k] = ((if (a < .6f) v else (if (v < 0) -1 else 1) * (.6f + .4f * (1 - 1 / (1 + (a - .6f) / .4f)))) * 32000).toInt().toShort() }
-            val t = track ?: open()?.also { track = it; it.play() }
+            val t = track ?: output()?.also { track = it; it.play() }
             if (t == null || t.write(out, 0, BLOCK) < 0) {
                 // Sortie audio perdue (casque débranché, service relancé) : on rouvrira au prochain son.
                 synchronized(lock) { parts.clear() }
@@ -109,7 +113,7 @@ class Voice(private val context: Context, sheet: Sheet, young: Double) {
     }
 
     private fun out(mouthed: Boolean, delayFor: Long = 0, pcm: () -> FloatArray?) {
-        if (closed || muted(context)) return
+        if (closed || !Mixer.open || muted(context)) return
         handler.postDelayed({ if (!closed) pcm()?.let { Mixer.play(it, mouth = if (mouthed) mouth else null) } }, delayFor)
     }
 
@@ -159,6 +163,9 @@ class Voice(private val context: Context, sheet: Sheet, young: Double) {
     companion object {
         /** Le son a été demandé malgré le mode silencieux, jusqu'à la fermeture de l'application. */
         @Volatile var anyway = false
+
+        /** Le jeu est à l'écran. Ailleurs (fond d'écran, veille, autre application), il est toujours muet. */
+        var onScreen: Boolean by Mixer::open
 
         private fun audio(c: Context) = c.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         /** Téléphone en silencieux ou en vibreur : par politesse, on se tait. */

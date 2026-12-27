@@ -1,5 +1,11 @@
 package org.moflo.app
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
@@ -67,6 +73,48 @@ import java.util.concurrent.Executors
 /** Combien de moments partagés avant chaque cadeau. */
 private val gifts = listOf(Triple(Accessory.SCARF, 15, R.string.scarf), Triple(Accessory.HAT, 40, R.string.hat), Triple(Accessory.GLASSES, 80, R.string.glasses))
 
+/** Les pages du carnet. */
+private enum class Tab(val title: Int) { LIFE(R.string.tab_life), BOND(R.string.tab_bond), THINGS(R.string.tab_things), SETTINGS(R.string.tab_settings) }
+
+/** Un point sur les réglages quand une nouvelle version attend. */
+@Composable
+private fun Tabs(now: Tab, dot: Boolean, choose: (Tab) -> Unit) = Row(
+    Modifier.fillMaxWidth().background(Sun).horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 10.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    for (t in Tab.entries) Row(
+        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(if (t == now) Ink else Color.Transparent).selectable(t == now, role = Role.Tab) { choose(t) }.padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(stringResource(t.title), style = MaterialTheme.typography.labelLarge, color = if (t == now) Cream else Ink, maxLines = 1)
+        if (dot && t == Tab.SETTINGS) Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(Coral))
+    }
+}
+
+@Composable
+private fun NewVersion(version: String, install: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Sun).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.update_title, version), style = MaterialTheme.typography.titleLarge)
+        BigButton(stringResource(R.string.update_get), color = Ink, ink = Cream, onClick = install)
+    }
+}
+
+/** Demander tout de suite, sans attendre la vérification du jour. */
+@Composable
+private fun CheckNow(home: Home, done: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var answer by remember { mutableStateOf<Int?>(null) }
+    BigButton(stringResource(if (busy) R.string.check_busy else R.string.check_now), color = Pale, ink = Ink) {
+        if (!busy) scope.launch {
+            busy = true; answer = null
+            val heard = withContext(Dispatchers.IO) { Updates.ask(home) }
+            answer = if (!heard) R.string.check_failed else if (home.latest != null) R.string.check_found else R.string.check_same
+            busy = false; done()
+        }
+    }
+    answer?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium) }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> Unit, back: () -> Unit) {
@@ -75,15 +123,18 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
     var worn by remember { mutableStateOf(home.ask { life.worn.toSet() } ?: emptySet()) }
     var mix by remember { mutableStateOf<Friend?>(null) }
     var care by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(Tab.LIFE) }
+    var latest by remember { mutableStateOf(home.latest) }
+    var upgrade by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     var names by remember { mutableStateOf(home.ask { life.called to life.dear }!!) }
     class View(val life: Life, val card: Card, val hour: Int?, val zone: Zone?, val food: Food?, val known: List<Trick>, val topics: List<Topic>, val journal: List<Memory>, val friends: List<Friend>, val days: Int, val moments: Int)
     val v = remember(worn) { home.ask { View(life, Card.of(life), usualHour(), favoriteZone(), favoriteFood, life.known, life.interests, life.journal.takeLast(7).reversed(), life.friends.sortedByDescending { it.lastAt }, life.days.toInt(), life.moments) } } ?: return
     val sheet = v.life.sheet
-    Column(Modifier.fillMaxSize().background(Cream).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Cream)) {
         Box(Modifier.fillMaxWidth().background(Sun).statusBarsPadding()) {
-            Portrait(v.card, 176.dp, sheet.name, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp), Look.HAPPY)
-            Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 180.dp, bottom = 18.dp).heightIn(min = 170.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Portrait(v.card, 132.dp, sheet.name, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp), Look.HAPPY)
+            Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 144.dp, bottom = 12.dp).heightIn(min = 124.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RoundIcon(R.drawable.ic_back, stringResource(R.string.back), size = 48.dp, onClick = back)
                 Text(names.first, style = MaterialTheme.typography.headlineLarge)
                 if (names.first != sheet.name) Text(stringResource(R.string.born_as, sheet.name), style = MaterialTheme.typography.bodySmall)
@@ -91,28 +142,28 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
                 Text(stringResource(R.string.temper, age, speech.temper(sheet.temper)), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            home.latest?.let { version ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Sun).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.update_title, version), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.update_about, names.first), style = MaterialTheme.typography.bodyMedium)
-                    BigButton(stringResource(R.string.update_get), color = Ink, ink = Cream) { open(context, Release.download(version)) }
-                }
-            }
+        Tabs(tab, latest != null) { tab = it }
+        // Chaque onglet s'ouvre en haut.
+        Column(Modifier.weight(1f).verticalScroll(key(tab) { rememberScrollState() }).padding(horizontal = 20.dp, vertical = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            if (tab == Tab.LIFE || tab == Tab.SETTINGS) latest?.let { NewVersion(it) { upgrade = it } }
+            when (tab) {
+            Tab.LIFE -> {
             BigButton(stringResource(R.string.path_title), color = Mint, ink = Ink, onClick = path)
             BigButton(stringResource(R.string.facts_title), color = Pale, ink = Ink, onClick = facts)
             BigButton(stringResource(R.string.box_open), color = Coral, ink = Ink, onClick = memories)
-            Section(R.string.names) {
-                Named(stringResource(R.string.nick_yours, names.first), stringResource(R.string.nick_change)) { naming = true }
-                if (names.second >= 0) Named(stringResource(R.string.dear_mine, speech.dear(names.second)), stringResource(R.string.dear_change)) { home.tell { baptize(System.currentTimeMillis(), true) }; names = home.ask { life.called to life.dear }!! }
-                else Text(stringResource(R.string.dear_none), style = MaterialTheme.typography.bodyMedium)
-            }
             Section(R.string.lately) {
                 for (m in v.journal) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val flags = if (DateUtils.isToday(m.at)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME
                     Text(DateUtils.formatDateTime(context, m.at, flags), Modifier.width(92.dp), style = MaterialTheme.typography.bodySmall, color = Ink.copy(alpha = .75f))
                     Text(speech.note(m), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+            }
+            Tab.BOND -> {
+            Section(R.string.names) {
+                Named(stringResource(R.string.nick_yours, names.first), stringResource(R.string.nick_change)) { naming = true }
+                if (names.second >= 0) Named(stringResource(R.string.dear_mine, speech.dear(names.second)), stringResource(R.string.dear_change)) { home.tell { baptize(System.currentTimeMillis(), true) }; names = home.ask { life.called to life.dear }!! }
+                else Text(stringResource(R.string.dear_none), style = MaterialTheme.typography.bodyMedium)
             }
             Section(R.string.learned) {
                 val lines = listOfNotNull(
@@ -124,23 +175,9 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
                 if (v.known.isEmpty()) Text(stringResource(R.string.learned_none), style = MaterialTheme.typography.bodyMedium)
                 else Tags { for (t in v.known) Tag(speech.name(t).replaceFirstChar { it.uppercase() }, Mint) }
             }
-            Section(R.string.treasures) {
-                val found = v.life.found
-                if (found.isEmpty()) Text(stringResource(R.string.treasures_none), style = MaterialTheme.typography.bodyMedium)
-                else Tags { for (g in found) Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    GiftIcon(g, 52.dp)
-                    val n = v.life.treasures[g.ordinal].toInt()
-                    Text(speech.name(g) + if (n > 1) " ×$n" else "", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                } }
-            }
             Section(R.string.interests) {
                 if (v.topics.isEmpty()) Text(stringResource(R.string.interests_none), style = MaterialTheme.typography.bodyMedium)
                 else Tags { v.topics.forEachIndexed { i, t -> Tag(speech.name(t).replaceFirstChar { it.uppercase() }, listOf(Color(0xFFFFB3A6), Pale, Color(0xFFFFE3A1))[i % 3]) } }
-            }
-            Section(R.string.wardrobe) {
-                val open = gifts.filter { v.moments >= it.second }
-                if (open.size < gifts.size) Text(stringResource(R.string.wardrobe_none), style = MaterialTheme.typography.bodyMedium)
-                for ((a, _, name) in open) Switched(stringResource(name), a in worn) { on -> home.tell { if (on) life.worn += a else life.worn -= a }; worn = if (on) worn + a else worn - a }
             }
             Section(R.string.friends_met) {
                 if (v.friends.isEmpty()) Text(stringResource(R.string.friends_none), style = MaterialTheme.typography.bodyMedium)
@@ -150,21 +187,47 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
                     }
                 }
             }
+            }
+            Tab.THINGS -> {
+            Section(R.string.treasures) {
+                val found = v.life.found
+                if (found.isEmpty()) Text(stringResource(R.string.treasures_none), style = MaterialTheme.typography.bodyMedium)
+                else Tags { for (g in found) Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    GiftIcon(g, 52.dp)
+                    val n = v.life.treasures[g.ordinal].toInt()
+                    Text(speech.name(g) + if (n > 1) " ×$n" else "", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                } }
+            }
+            Section(R.string.wardrobe) {
+                val open = gifts.filter { v.moments >= it.second }
+                if (open.size < gifts.size) Text(stringResource(R.string.wardrobe_none), style = MaterialTheme.typography.bodyMedium)
+                for ((a, _, name) in open) Switched(stringResource(name), a in worn) { on -> home.tell { if (on) life.worn += a else life.worn -= a }; worn = if (on) worn + a else worn - a }
+            }
+            }
+            Tab.SETTINGS -> {
             Section(R.string.at_home) {
                 BigButton(stringResource(R.string.wallpaper), color = Sun, ink = Ink) { wallpaper(context) }
                 val widgets = context.getSystemService(AppWidgetManager::class.java)
                 if (Build.VERSION.SDK_INT >= 26 && widgets?.isRequestPinAppWidgetSupported == true) BigButton(stringResource(R.string.widget_add), color = Pale, ink = Ink) { widgets.requestPinAppWidget(ComponentName(context, Widget::class.java), null, null) }
                 var sound by remember { mutableStateOf(home.sound) }
                 Switched(stringResource(R.string.sound), sound, stringResource(R.string.sound_about)) { sound = it; home.sound = it }
+            }
+            Section(R.string.versions) {
                 var updates by remember { mutableStateOf(home.updates) }
                 Switched(stringResource(R.string.updates), updates, stringResource(R.string.updates_about)) { updates = it; home.updates = it }
+                CheckNow(home) { latest = home.latest; upgrade = latest }
+            }
+            Section(R.string.about) {
                 Text(stringResource(R.string.privacy), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.licence, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
                 TextButton({ open(context, Release.SOURCE) }) { Text(stringResource(R.string.source), style = MaterialTheme.typography.bodyMedium) }
-                TextButton({ care = true }) { Text(stringResource(R.string.care_open), style = MaterialTheme.typography.bodyMedium) }
             }
+            }
+            }
+            TextButton({ care = true }) { Text(stringResource(R.string.care_open), style = MaterialTheme.typography.bodyMedium) }
         }
     }
+    upgrade?.let { UpgradeDialog(it, names.first) { home.postpone(it); upgrade = null } }
     mix?.let { MixDialog(v.card, it.card) { mix = null } }
     if (care) CareDialog(false) { care = false }
     if (naming) NickDialog(home) { naming = false; names = home.ask { life.called to life.dear }!! }

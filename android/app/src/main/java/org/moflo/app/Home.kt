@@ -122,8 +122,12 @@ class Home private constructor(private val context: Context) {
         set(v) = prefs.edit().putLong("updates.at", v).apply()
     /** La dernière version connue, seulement si elle est plus récente que celle-ci. */
     var latest: String?
-        get() = prefs.getString("updates.latest", null)?.takeIf { updates && org.moflo.core.Release.newer(it, BuildConfig.VERSION_NAME) }
+        get() = prefs.getString("updates.latest", null)?.takeIf { org.moflo.core.Release.newer(it, BuildConfig.VERSION_NAME) }
         set(v) = prefs.edit().putString("updates.latest", v).apply()
+
+    /** « Plus tard » : on n'en reparle pas avant trois jours, sauf version encore plus récente. */
+    fun postpone(version: String) = prefs.edit().putString("updates.later", "$version ${System.currentTimeMillis()}").apply()
+    fun postponed(version: String): Boolean = prefs.getString("updates.later", null)?.split(' ')?.let { (v, at) -> v == version && System.currentTimeMillis() - at.toLong() in 0 until 3 * org.moflo.core.DAY } ?: false
 
     /** Les gestes déjà expliqués une fois. */
     fun first(hint: String): Boolean = !prefs.getBoolean("seen.$hint", false).also { if (!it) prefs.edit().putBoolean("seen.$hint", true).apply() }

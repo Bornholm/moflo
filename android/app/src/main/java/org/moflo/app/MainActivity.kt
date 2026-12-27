@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
         if (now.locales[0].toLanguageTag() != language) restart()
     }
 
+    override fun onResume() { super.onResume(); Voice.onScreen = true }
+    override fun onPause() { super.onPause(); Voice.onScreen = false }
     override fun onStop() { super.onStop(); Home.of(this).save(); Widget.refresh(this) }
 }
 
@@ -310,21 +312,25 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     LaunchedEffect(Unit) {
         while (true) {
             delay(9000L + (Math.random() * 14_000).toLong())
+            if (!Voice.onScreen) continue
             if (home.ask { asleep() } != true && said == null && Math.random() < .3) voice.noise(Noise.MUTTER) else voice.outside()
         }
     }
     LaunchedEffect(recall) { if (recall != null) { delay(14_000); recall = null } }
     LaunchedEffect(hint) { if (hint != null) { delay(9000); hint = null } }
-    // Une nouvelle version : dite une seule fois, sans couvrir une autre explication.
+    // Une nouvelle version : proposée quand rien d'autre n'est ouvert.
+    var offer by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch {
-            withContext(Dispatchers.IO) { Updates.check(home) }
+            withContext(Dispatchers.IO) { Updates.tidy(context); Updates.check(home) }
             delay(3000)
-            while (hint != null) delay(1000)
-            home.latest?.let { if (home.first("update.$it")) hint = R.string.hint_update }
+            while (panel != Panel.NONE || lesson != null || care) delay(1000)
+            home.latest?.let { if (home.updates && !home.postponed(it)) offer = it }
         }
     }
+
+    offer?.let { UpgradeDialog(it, home.ask { life.called } ?: "Moflo") { home.postpone(it); offer = null } }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val now = System.currentTimeMillis()

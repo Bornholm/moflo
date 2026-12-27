@@ -3,8 +3,9 @@
 Une petite créature qui vit dans ton téléphone. Chacune est unique, a sa propre
 vie, apprend de la personne qui s'en occupe, et rencontre celles des amis dans
 la cour de récréation. Android 7 et plus. Ni compte, ni publicité, ni mesure
-d'audience. Le jeu ne se connecte que pour demander à GitHub le numéro de la
-dernière version, une fois par jour au plus ; cela se coupe dans le carnet.
+d'audience. Le jeu ne se connecte que pour chercher une nouvelle version sur
+GitHub, une fois par jour au plus, et la télécharger si on le veut ; cela se
+coupe dans le carnet.
 
 « Moflo » est un nom provisoire.
 
