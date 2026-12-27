@@ -1,0 +1,196 @@
+package org.moflo.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.LruCache
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.moflo.core.Card
+import org.moflo.core.Food
+import org.moflo.core.Look
+import org.moflo.core.Sheet
+import org.moflo.gl.Decor
+import org.moflo.gl.Loop
+import org.moflo.gl.Portrait
+import org.moflo.gl.Show
+import org.moflo.gl.Touch
+
+val Ink = Color(0xFF222A5C)
+val Cream = Color(0xFFFFFAF0)
+val Coral = Color(0xFFFF7D6B)
+val Mint = Color(0xFF8EE0CF)
+val Sun = Color(0xFFFFD166)
+val Pale = Color(0xFFC9D1FF)
+
+val Fredoka = FontFamily(Font(R.font.fredoka_400, FontWeight.Normal), Font(R.font.fredoka_600, FontWeight.SemiBold))
+
+@Composable
+fun MofloTheme(content: @Composable () -> Unit) {
+    val base = TextStyle(fontFamily = Fredoka, color = Ink)
+    MaterialTheme(
+        colorScheme = lightColorScheme(primary = Ink, onPrimary = Cream, surface = Cream, onSurface = Ink, background = Cream, onBackground = Ink, secondary = Coral),
+        typography = Typography(
+            headlineLarge = base.copy(fontSize = 34.sp, lineHeight = 37.sp, fontWeight = FontWeight.SemiBold),
+            titleLarge = base.copy(fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold),
+            bodyLarge = base.copy(fontSize = 18.sp, lineHeight = 24.sp),
+            bodyMedium = base.copy(fontSize = 16.sp, lineHeight = 22.sp),
+            bodySmall = base.copy(fontSize = 14.sp, lineHeight = 19.sp),
+            labelLarge = base.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+        ),
+        content = content,
+    )
+}
+
+/** Une scène OpenGL dans l'interface. `show` ne doit pas changer d'une composition à l'autre. */
+@Composable
+fun GlView(show: Show, onTouch: (Touch, Double, Double) -> Unit, modifier: Modifier = Modifier, ready: (Loop) -> Unit = {}) {
+    val context = LocalContext.current
+    val view = remember(show) { SurfaceView(context) }
+    val loop = remember(show) {
+        var small = false
+        Loop(context, show) {
+            // Trop lent : moins de pixels, l'écran agrandit.
+            if (!small) { small = true; Handler(Looper.getMainLooper()).post { if (view.width > 0) view.holder.setFixedSize(view.width * 2 / 3, view.height * 2 / 3) } }
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = {
+            view.apply {
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(h: SurfaceHolder) {}
+                    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = loop.surface(h.surface, w, hh)
+                    override fun surfaceDestroyed(h: SurfaceHolder) = loop.release()
+                })
+                setOnTouchListener { v, e ->
+                    fun send(t: Touch) { val x = e.x.toDouble() / v.width; val y = e.y.toDouble() / v.height; loop.post { onTouch(t, x, y) } }
+                    when (e.actionMasked) { MotionEvent.ACTION_DOWN -> send(Touch.DOWN); MotionEvent.ACTION_MOVE -> send(Touch.MOVE); MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> send(Touch.UP) }
+                    true
+                }
+            }
+        },
+    )
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(show, owner) {
+        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) loop.visible(true) else if (e == Lifecycle.Event.ON_PAUSE) loop.visible(false) }
+        owner.lifecycle.addObserver(watch)
+        ready(loop)
+        onDispose { owner.lifecycle.removeObserver(watch); loop.quit() }
+    }
+}
+
+@Composable
+fun RoundIcon(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, color: Color = Cream, size: Dp = 52.dp, onClick: () -> Unit) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icon), null, tint = Color.Unspecified) }
+}
+
+@Composable
+fun BigButton(text: String, modifier: Modifier = Modifier, color: Color = Ink, ink: Color = Cream, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled, shape = RoundedCornerShape(28.dp), colors = ButtonDefaults.buttonColors(color, ink), elevation = null) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = ink, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+fun Tag(text: String, color: Color, onClick: (() -> Unit)? = null) {
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(color).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp) else Modifier).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun Bubble(text: String, modifier: Modifier = Modifier, mine: Boolean = false) {
+    Text(
+        text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Cream else Ink,
+        modifier = modifier.clip(if (mine) RoundedCornerShape(24.dp, 24.dp, 6.dp, 24.dp) else RoundedCornerShape(24.dp, 24.dp, 24.dp, 6.dp)).background(if (mine) Ink else Cream).padding(horizontal = 18.dp, vertical = 12.dp),
+    )
+}
+
+// ---- Portraits : dessinés hors écran, gardés en mémoire ----
+
+private val portraits = LruCache<String, Bitmap>(24)
+private val drawing = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+@Composable
+fun Portrait(card: Card, size: Dp, label: String?, modifier: Modifier = Modifier, look: Look = Look.NEUTRAL, sheet: Sheet = card.sheet) {
+    val context = LocalContext.current
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }.coerceAtMost(720)
+    val key = "$sheet/${card.age}/${card.worn}/$px/$look"
+    var image by remember(key) { mutableStateOf<ImageBitmap?>(portraits.get(key)?.asImageBitmap()) }
+    LaunchedEffect(key) {
+        if (image == null) image = withContext(Dispatchers.Default) {
+            drawing.submit<Bitmap?> { Loop.picture(context, px, px, Portrait(card, look, sheet)) }.get()?.also { portraits.put(key, it) }?.asImageBitmap()
+        }
+    }
+    Box(modifier.size(size)) { image?.let { Image(it, label, Modifier.fillMaxSize()) } }
+}
+
+@Composable
+fun FoodIcon(food: Food, size: Dp) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val image = remember(food, px) { Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.scale(px / 100f, px / 100f); Decor.food(c, food) }.asImageBitmap() }
+    Image(image, null, Modifier.size(size))
+}
+
+/** Le ronronnement : une vibration très douce, tant que la main caresse. */
+class Purring(context: Context) {
+    @Suppress("DEPRECATION")
+    private val v = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    private var on = false
+
+    fun set(want: Boolean) {
+        if (want == on) return
+        on = want
+        val v = v?.takeIf { it.hasVibrator() } ?: return
+        try {
+            if (!want) v.cancel()
+            else if (Build.VERSION.SDK_INT >= 26 && v.hasAmplitudeControl()) v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 14, 30), intArrayOf(0, 45, 0), 0))
+            else @Suppress("DEPRECATION") v.vibrate(longArrayOf(0, 7, 55), 0)
+        } catch (_: RuntimeException) {}
+    }
+}

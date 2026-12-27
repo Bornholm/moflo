@@ -1,0 +1,90 @@
+package org.moflo.app
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import org.moflo.core.Brain
+import org.moflo.core.Lang
+import org.moflo.core.Life
+import org.moflo.core.Sheet
+
+/**
+ * La seule copie de la vie de la créature dans le processus. L'application, le
+ * fond d'écran et le widget passent tous par ici, chacun sur son fil.
+ */
+class Home private constructor(private val context: Context) {
+    private val prefs = context.getSharedPreferences("moflo", Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+    private var brain: Brain? = null
+
+    init { load() }
+
+    private fun load() {
+        val text = prefs.getString("life", null) ?: return
+        try { brain = Brain(Life.fromJson(text)) } catch (e: Exception) {
+            // On ne perd jamais une créature en silence : l'ancien texte est gardé, et la graine suffit à la retrouver.
+            Log.e("moflo", "vie illisible", e)
+            prefs.edit().putString("life.broken", text).apply()
+            Regex("\"seed\":\"([a-z0-9]+)\"").find(text)?.let { brain = Brain(Life(Sheet.of(it.groupValues[1]), System.currentTimeMillis())) }
+        }
+    }
+
+    val born: Boolean @Synchronized get() = brain != null
+
+    /** L'œuf garde la même créature jusqu'à l'éclosion, même si l'on quitte l'application. */
+    val egg: Sheet by lazy {
+        Sheet.of(prefs.getString("egg", null) ?: Sheet.freshSeed().also { prefs.edit().putString("egg", it).apply() })
+    }
+
+    @Synchronized
+    fun hatch() {
+        if (brain != null) return
+        brain = Brain(Life(egg, System.currentTimeMillis()).apply { remember(org.moflo.core.Event.BORN) })
+        save()
+    }
+
+    /** Essais seulement. */
+    @Synchronized
+    fun replace(b: Brain) { if (BuildConfig.DEBUG) { brain = b; prefs.edit().remove("card").apply(); save() } }
+
+    /** Lire ou changer la vie, un fil à la fois. Nul avant la naissance. */
+    @Synchronized
+    fun <T> ask(run: Brain.() -> T): T? = brain?.let(run)
+
+    /** Comme [ask], puis enregistre peu après. */
+    fun <T> tell(run: Brain.() -> T): T? = ask(run).also {
+        main.removeCallbacks(saver)
+        main.postDelayed(saver, 1500)
+    }
+
+    private val saver = Runnable { save() }
+
+    fun save() { ask { life.toJson() }?.let { prefs.edit().putString("life", it).apply() } }
+
+    var sound: Boolean
+        get() = prefs.getBoolean("sound", true)
+        set(v) = prefs.edit().putBoolean("sound", v).apply()
+
+    /**
+     * La carte montrée aux amis, figée pour la journée : sinon, un tour appris
+     * du premier téléphone changerait la scène jouée sur le second.
+     */
+    @Synchronized
+    fun card(day: Long = System.currentTimeMillis() / org.moflo.core.DAY): org.moflo.core.Card? {
+        val b = brain ?: return null
+        val kept = prefs.getString("card", null)?.split(' ')
+        if (kept?.getOrNull(0) == day.toString()) org.moflo.core.Card.decode(kept[1])?.takeIf { it.seed == b.life.sheet.seed }?.let { return it }
+        return org.moflo.core.Card.of(b.life).also { prefs.edit().putString("card", "$day ${it.encode()}").apply() }
+    }
+
+    /** Les gestes déjà expliqués une fois. */
+    fun first(hint: String): Boolean = !prefs.getBoolean("seen.$hint", false).also { if (!it) prefs.edit().putBoolean("seen.$hint", true).apply() }
+
+    companion object {
+        @Volatile private var one: Home? = null
+        fun of(c: Context): Home = one ?: synchronized(this) { one ?: Home(c.applicationContext).also { one = it } }
+
+        fun lang(c: Context) = when (c.resources.configuration.locales[0].language) { "fr" -> Lang.FR; "es" -> Lang.ES; else -> Lang.EN }
+    }
+}
