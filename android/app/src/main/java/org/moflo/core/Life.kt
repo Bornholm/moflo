@@ -1,0 +1,130 @@
+package org.moflo.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Ce que la créature fait, par tranches de quelques minutes. */
+enum class Activity { SLEEP, DOZE, WANDER, WINDOW, SING, DANCE, BALL, STUDY, STRETCH, WAIT, BEG, DRAW }
+
+/** Un petit comportement, que l'on peut encourager d'une caresse : il devient un tour. */
+enum class Trick { SPIN, JUMP, WAVE, DANCE, ROLL, SING }
+
+enum class Food { BERRY, CARROT, COOKIE, CHEESE, SOUP, MELON }
+
+enum class Topic { MUSIC, SPORT, GAMES, ANIMALS, ART, SPACE, FOOD, SCHOOL, SCREEN, BOOKS, NATURE, STYLE, DANCE, SEA, SCIENCE, FRIENDS }
+
+enum class Zone { HEAD, CHEEK, BELLY, BACK }
+
+enum class Stage { BABY, KID, GROWN }
+
+/** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE }
+
+data class Memory(val at: Long, val event: Event, val arg: String)
+
+data class Friend(val card: Card, val firstAt: Long, val lastAt: Long, val times: Int)
+
+/**
+ * L'heure telle que la vit le téléphone. Passée en paramètre : le cerveau reste
+ * testable, et sans dépendance aux classes de date absentes d'Android 7.
+ */
+fun interface Clock {
+    /** Heure locale, de 0 à 24. */
+    fun hour(at: Long): Double
+    fun weekend(at: Long): Boolean = java.util.Calendar.getInstance().let { it.timeInMillis = at; it.get(java.util.Calendar.DAY_OF_WEEK) in setOf(1, 7) }
+
+    companion object {
+        val LOCAL = Clock { at ->
+            java.util.Calendar.getInstance().run { timeInMillis = at; get(java.util.Calendar.HOUR_OF_DAY) + get(java.util.Calendar.MINUTE) / 60.0 }
+        }
+    }
+}
+
+const val MINUTE = 60_000L
+const val HOUR = 60 * MINUTE
+const val DAY = 24 * HOUR
+
+/** Tout ce qui fait une vie : la seule chose enregistrée. */
+class Life(val sheet: Sheet, val bornAt: Long) {
+    /** Jusqu'où la vie a été calculée. */
+    var at = bornAt
+
+    // Besoins, de 0 (comblé) à 1 (au plus fort, jamais dangereux).
+    var hunger = .35
+    var fatigue = .1
+    var longing = .5
+    var boredom = .4
+
+    var activity = Activity.WINDOW
+    var until = bornAt
+
+    /** Moments partagés : ils font grandir, avec les jours. */
+    var moments = 0
+
+    /** Visites par heure : 24 en semaine, puis 24 le week-end. */
+    val visits = DoubleArray(48)
+    var lastSeen = bornAt
+
+    val petting = DoubleArray(Zone.entries.size)
+    val meals = DoubleArray(Food.entries.size)
+    val tricks = DoubleArray(Trick.entries.size)
+    val topics = DoubleArray(Topic.entries.size)
+    val worn = LinkedHashSet<Accessory>()
+    val journal = ArrayList<Memory>()
+    val friends = ArrayList<Friend>()
+    var stageSeen = Stage.BABY
+
+    val days get() = (at - bornAt) / DAY.toDouble()
+
+    /** De 0 à 1. Les jours seuls ne suffisent pas, les moments seuls non plus. */
+    val age: Double get() = minOf(1.0, .5 * minOf(1.0, days / 14) + .5 * minOf(1.0, moments / 160.0), .15 + days / 6)
+    val stage get() = when { age < .22 -> Stage.BABY; age < .62 -> Stage.KID; else -> Stage.GROWN }
+    val growth get() = Growth((age / .8).coerceAtMost(1.0))
+
+    fun knows(t: Trick) = tricks[t.ordinal] >= LEARNED
+    val known get() = Trick.entries.filter(::knows)
+    val interests get() = Topic.entries.filter { topics[it.ordinal] >= 1 }.sortedByDescending { topics[it.ordinal] }
+
+    fun remember(event: Event, arg: String = "", time: Long = at) {
+        journal.add(Memory(time, event, arg))
+        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID }.coerceAtLeast(0))
+    }
+
+    fun toJson(): String = JSONObject().apply {
+        put("v", 1); put("sheet", Sheet.VERSION); put("seed", sheet.seed); put("born", bornAt); put("at", at)
+        put("needs", JSONArray(listOf(hunger, fatigue, longing, boredom)))
+        put("activity", activity.name); put("until", until); put("moments", moments); put("seen", lastSeen); put("stage", stageSeen.name)
+        put("visits", JSONArray(visits.toList()))
+        put("petting", named(Zone.entries, petting)); put("meals", named(Food.entries, meals))
+        put("tricks", named(Trick.entries, tricks)); put("topics", named(Topic.entries, topics))
+        put("worn", JSONArray(worn.map { it.name }))
+        put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
+        put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
+    }.toString()
+
+    companion object {
+        const val LEARNED = 3.0
+
+        // Par nom, pas par rang : une valeur ajoutée plus tard ne décale rien.
+        private fun named(keys: List<Enum<*>>, a: DoubleArray) = JSONObject().apply { keys.forEach { if (a[it.ordinal] != .0) put(it.name, a[it.ordinal]) } }
+        private fun read(o: JSONObject?, keys: List<Enum<*>>, a: DoubleArray) = keys.forEach { a[it.ordinal] = o?.optDouble(it.name, .0) ?: .0 }
+        private inline fun <reified T : Enum<T>> of(name: String): T? = enumValues<T>().find { it.name == name }
+
+        fun fromJson(text: String): Life {
+            val o = JSONObject(text)
+            return Life(Sheet.of(o.getString("seed")), o.getLong("born")).apply {
+                at = o.getLong("at")
+                o.getJSONArray("needs").let { hunger = it.getDouble(0); fatigue = it.getDouble(1); longing = it.getDouble(2); boredom = it.getDouble(3) }
+                activity = of<Activity>(o.getString("activity")) ?: Activity.WINDOW
+                until = o.getLong("until"); moments = o.getInt("moments"); lastSeen = o.getLong("seen")
+                stageSeen = of<Stage>(o.optString("stage")) ?: Stage.BABY
+                o.getJSONArray("visits").let { for (i in visits.indices) visits[i] = it.optDouble(i, .0) }
+                read(o.optJSONObject("petting"), Zone.entries, petting); read(o.optJSONObject("meals"), Food.entries, meals)
+                read(o.optJSONObject("tricks"), Trick.entries, tricks); read(o.optJSONObject("topics"), Topic.entries, topics)
+                o.optJSONArray("worn")?.let { a -> for (i in 0 until a.length()) of<Accessory>(a.getString(i))?.let(worn::add) }
+                o.optJSONArray("journal")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> of<Event>(m.getString(1))?.let { e -> journal.add(Memory(m.getLong(0), e, m.getString(2))) } } }
+                o.optJSONArray("friends")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { m -> Card.decode(m.getString(0))?.let { c -> friends.add(Friend(c, m.getLong(1), m.getLong(2), m.getInt(3))) } } }
+            }
+        }
+    }
+}

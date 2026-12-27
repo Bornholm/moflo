@@ -1,0 +1,128 @@
+// Le cerveau de Moflo : ce qu'il a envie de faire, selon son état, l'heure,
+// son tempérament et ce qu'il a appris de la personne.
+//
+// Langage de go-fuzzy (github.com/bornholm/go-fuzzy) : ce fichier s'ouvre dans
+// son éditeur web et son serveur. L'application le lit avec un interpréteur
+// Kotlin (Fuzzy.kt), comparé à go-fuzzy par les tests (make golden-fuzzy).
+//
+// Chaque envie est ensuite tirée au sort en proportion du carré de sa valeur.
+// Chaque envie garde au moins une règle toujours active : sans aucune règle,
+// go-fuzzy rend le milieu de l'échelle.
+
+DEFINE night (TERM yes LINEAR (0, 1), TERM no LINEAR (1, 0));
+
+// La faim
+DEFINE hunger (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// La fatigue
+DEFINE fatigue (TERM low LINEAR (0.5, 0.15), TERM high LINEAR (0.3, 0.75), TERM extreme LINEAR (0.8, 0.95));
+
+// L'ennui
+DEFINE boredom (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Une visite est attendue dans l'heure, d'après les habitudes de la personne
+DEFINE hope (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Tempérament : joueur
+DEFINE playful (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Tempérament : gourmand
+DEFINE greedy (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Tempérament : rêveur
+DEFINE dreamy (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Tempérament : vif
+DEFINE lively (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Goûts pris au contact de la personne
+DEFINE music (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+DEFINE sport (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+DEFINE art (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+DEFINE dance (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// A au moins un centre d'intérêt
+DEFINE curious (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// A été encouragée à danser
+DEFINE bent (TERM low LINEAR (0.7, 0.2), TERM high LINEAR (0.3, 0.8));
+
+// Les envies
+DEFINE sleep (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE doze (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE wander (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE window (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE sing (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE dance_act (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE ball (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE study (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE stretch (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE wait (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE beg (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+DEFINE draw (TERM none TRIANGULAR (-0.1, 0, 0.1), TERM low TRIANGULAR (0, 0.2, 0.4), TERM some TRIANGULAR (0.3, 0.5, 0.7), TERM high TRIANGULAR (0.6, 0.8, 1), TERM must TRIANGULAR (0.9, 1, 1.1));
+
+// La nuit, on dort. Sauf si la personne vient d'habitude à cette heure-là.
+IF night IS yes AND hope IS low THEN sleep IS must;
+IF night IS yes AND hope IS high THEN sleep IS some;
+IF night IS no THEN sleep IS none;
+IF night IS no AND fatigue IS extreme THEN sleep IS high;
+
+// Somnoler
+IF night IS yes OR fatigue IS low THEN doze IS none;
+IF night IS no AND fatigue IS high AND dreamy IS low THEN doze IS low;
+IF night IS no AND fatigue IS high AND dreamy IS high THEN doze IS some;
+IF night IS no AND fatigue IS extreme THEN doze IS high;
+
+// Se promener
+IF night IS yes OR fatigue IS extreme THEN wander IS none;
+IF night IS no THEN wander IS low;
+IF night IS no AND lively IS high AND fatigue IS low THEN wander IS some;
+
+// Regarder par la fenêtre, même la nuit quand on rêve
+IF night IS no THEN window IS low;
+IF night IS yes THEN window IS none;
+IF night IS yes AND dreamy IS high THEN window IS low;
+IF night IS no AND dreamy IS high THEN window IS some;
+
+// Chanter
+IF night IS yes OR fatigue IS extreme THEN sing IS none;
+IF night IS no THEN sing IS low;
+IF night IS no AND dreamy IS high AND fatigue IS low THEN sing IS some;
+IF night IS no AND music IS high THEN sing IS high;
+
+// Danser
+IF night IS yes OR fatigue IS extreme THEN dance_act IS none;
+IF night IS no THEN dance_act IS low;
+IF night IS no AND music IS high AND NOT fatigue IS high THEN dance_act IS some;
+IF night IS no AND (dance IS high OR bent IS high) AND NOT fatigue IS extreme THEN dance_act IS high;
+
+// Jouer à la balle
+IF night IS yes OR fatigue IS extreme THEN ball IS none;
+IF night IS no THEN ball IS low;
+IF night IS no AND playful IS high AND boredom IS high THEN ball IS some;
+IF night IS no AND sport IS high AND NOT fatigue IS extreme THEN ball IS high;
+
+// Étudier un objet de la chambre
+IF night IS yes THEN study IS none;
+IF night IS no THEN study IS low;
+IF night IS no AND curious IS high THEN study IS some;
+IF night IS no AND curious IS high AND lively IS high AND boredom IS high THEN study IS high;
+
+// S'étirer
+IF night IS yes THEN stretch IS none;
+IF night IS no THEN stretch IS low;
+
+// Attendre la personne près de la vitre
+IF hope IS low THEN wait IS none;
+IF hope IS high THEN wait IS must;
+
+// Réclamer à manger
+IF night IS yes OR hunger IS low THEN beg IS none;
+IF night IS no AND hunger IS high THEN beg IS low;
+IF night IS no AND hunger IS high AND greedy IS high THEN beg IS some;
+
+// Dessiner
+IF night IS yes OR fatigue IS extreme THEN draw IS none;
+IF night IS no THEN draw IS low;
+IF night IS no AND dreamy IS high AND boredom IS high THEN draw IS some;
+IF night IS no AND art IS high THEN draw IS high;

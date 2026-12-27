@@ -3,7 +3,7 @@ export ANDROID_HOME
 
 APK := android/app/build/outputs/apk/debug/app-debug.apk
 
-.PHONY: test apk release install-apk golden
+.PHONY: test apk release install-apk golden golden-fuzzy
 
 test:
 	cd android && ./gradlew testDebugUnitTest
@@ -15,6 +15,10 @@ apk:
 # Kotlin doit donner les mêmes. À relancer seulement si le prototype change.
 golden:
 	node tools/golden.js > android/app/src/test/resources/golden.jsonl
+
+# Envies de référence calculées par go-fuzzy : à relancer quand brain.fuzzy change.
+golden-fuzzy:
+	cd tools/fuzzy && go run . ../../android/app/src/main/resources/brain.fuzzy > ../../android/app/src/test/resources/fuzzy.jsonl
 
 # Version : make release VERSION=0.1.0 (versionCode MAJEUR*10000 + MINEUR*100 + CORRECTIF).
 VERSION ?= 0.0.1
