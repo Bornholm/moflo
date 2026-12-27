@@ -393,6 +393,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         loop?.post { room.teach(on) }
         if (on) say(Say.LEARNING)
     }
+    LaunchedEffect(panel) { room.crowded = panel != Panel.NONE }
     BackHandler(lesson != null) { teach(false) }
     BackHandler(panel != Panel.NONE) { panel = Panel.NONE; loop?.post { room.listen(false) } }
     val called = remember { home.ask { life.called } ?: sheet.name }
@@ -451,9 +452,10 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                             if (!known) PlayTile(R.string.salute_title, R.string.salute_about, Color(0xFFFFB3A6), 0) { teach(true) }
                             else Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Color(0xFFFFB3A6)).padding(start = 14.dp, end = 6.dp, top = 10.dp)) {
                                 Text(stringResource(R.string.salute_title), style = MaterialTheme.typography.labelLarge)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     for ((text, run) in listOf(R.string.salute_do to { panel = Panel.NONE; hint = R.string.hint_salute; loop?.post { room.recite() }; Unit }, R.string.salute_change to { teach(true) }))
-                                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = run).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) { Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
+                                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = run).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) { Text(stringResource(text), maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodyMedium, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) }
                                 }
                             }
                         }

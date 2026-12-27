@@ -641,7 +641,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     private fun feel(a: Actor, dt: Double) {
         if (!inApp) return
-        zoom += (((if (idea == Idea.GLASS && step == 2) 1.42f else if (a.held) 1.1f else 1f)) - zoom) * (1 - kotlin.math.exp(-dt * 5)).toFloat()
+        // Il grandit en approchant de la vitre, à mesure de ses pas : jamais d'un coup.
+        zoom += ((if (a.held) 1.1f else 1f + .36f * max(.0, -a.pose.depth).toFloat()) - zoom) * (1 - kotlin.math.exp(-dt * 5)).toFloat()
         if (petting && !a.held && travel < .16 && time - downAt > .42) lift(a)
         if (shaken) {
             shaken = false
@@ -664,6 +665,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     /** Une idée à elle : aller chercher, revenir, proposer, attendre. Jamais d'insistance. */
     private var idea: Idea? = null
+    /** Un menu est ouvert par-dessus la chambre. */
+    @Volatile var crowded = false
     private var step = 0
     private var ideaAt = 9.0
     private var until = .0
@@ -686,13 +689,15 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         val i = idea
         if (i == null) {
             a.reach = 1.05
-            val busy = petting || held || time < touchUntil || (ball.live && !ball.still) || time < breather || teaching || stunt > 0 || settling >= 0
+            val busy = petting || held || time < touchUntil || (ball.live && !ball.still) || time < breather || teaching || stunt > 0 || settling >= 0 || crowded
             if (busy) { ideaAt = max(ideaAt, time + 12); return false }
             if (time < ideaAt || a.clip != null || rock > .2) return false
             ideaAt = time + between(32.0, 60.0)
             start(home.ask { idea(System.currentTimeMillis(), random.nextDouble()) } ?: return false)
             return true
         }
+        // Un menu s'ouvre : il recule, il gênerait.
+        if (i == Idea.GLASS && crowded) { idea = null; attention = time + 5; return false }
         attention = max(attention, time + 4)
         val fetch = i == Idea.GIFT || i == Idea.BALL || i == Idea.BOWL || i == Idea.DRAW || i == Idea.BED
         when (step) {
@@ -702,7 +707,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
                 if (abs(a.pose.x - side * 2.3) < .1) { step = 1; if (i == Idea.BALL) { ball.live = false }; tell(Cue.Heard(Noise.RUSTLE)) }
             } else step = 1
             1 -> {
-                a.goTo(if (i == Idea.GLASS) .0 else side * -.12, if (i == Idea.GLASS) .0 else .04, if (fetch) 1.9 else 1.6)
+                a.goTo(if (i == Idea.GLASS) .0 else side * -.12, if (i == Idea.GLASS) Actor.CLOSE else .04, if (fetch) 1.9 else if (i == Idea.GLASS) 1.0 else 1.6)
                 a.facing = -.2
                 if (!a.moving) {
                     step = 2; a.reach = 1.05; propX = a.pose.x + side * .62; tell(Cue.Wants(i))

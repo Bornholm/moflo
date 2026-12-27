@@ -116,7 +116,7 @@
     <string name="hint_salute">À toi : fais votre salut</string>
     <string name="salute_title">Notre salut secret</string>
     <string name="salute_about">Inventez-le ensemble, rien que pour vous deux</string>
-    <string name="salute_change">Le changer</string>
+    <string name="salute_change">Changer</string>
     <string name="salute_invent">Invente 3 à 6 gestes : une tape, ou un glissé dans n’importe quel sens. Puis arrête-toi.</string>
     <string name="salute_repeat">Compris. Refais-le pour qu’il le retienne !</string>
     <string name="salute_again">Presque. Reprends depuis le premier geste.</string>

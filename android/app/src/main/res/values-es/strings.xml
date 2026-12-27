@@ -116,7 +116,7 @@
     <string name="hint_salute">Te toca: haz su saludo</string>
     <string name="salute_title">Nuestro saludo secreto</string>
     <string name="salute_about">Invéntenlo juntos, solo para ustedes dos</string>
-    <string name="salute_change">Cambiarlo</string>
+    <string name="salute_change">Cambiar</string>
     <string name="salute_invent">Inventa de 3 a 6 gestos: un toque o un deslizamiento en cualquier dirección. Luego detente.</string>
     <string name="salute_repeat">Listo. ¡Hazlo otra vez para que lo recuerde!</string>
     <string name="salute_again">Casi. Empieza desde el primer gesto.</string>

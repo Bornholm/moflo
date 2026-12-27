@@ -190,7 +190,7 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
     val idle get() = clip == null && queue.isEmpty() && !moving
 
     fun place(x: Double, depth: Double) { pose.x = x; pose.depth = depth; goalX = x; goalDepth = depth }
-    fun goTo(x: Double, depth: Double, speed: Double = 1.0) { goalX = x.coerceIn(-reach, reach); goalDepth = depth.coerceIn(.0, 1.0); hurry = speed }
+    fun goTo(x: Double, depth: Double, speed: Double = 1.0) { goalX = x.coerceIn(-reach, reach); goalDepth = depth.coerceIn(CLOSE, 1.0); hurry = speed }
     fun halt() { goalX = pose.x; goalDepth = pose.depth }
     fun play(c: Clip) { if (!held) queue.addLast(c) }
     fun now(c: Clip) { if (held) return; queue.clear(); begin(c) }
@@ -212,7 +212,11 @@ class Actor(val sheet: Sheet, private val random: java.util.Random = java.util.R
     fun hush() { queue.clear(); clip = null; aim = null; hit = null }
     fun bump(v: Double) { squash.speed += v }
 
-    companion object { const val HEADER_LIFT = .34 }
+    companion object {
+        const val HEADER_LIFT = .34
+        /** Contre la vitre : plus près que le bord du tapis. */
+        const val CLOSE = -.5
+    }
 
     fun update(dt: Double) {
         time += dt
