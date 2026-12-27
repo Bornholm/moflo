@@ -263,8 +263,8 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
     // Le dehors, par petites touches, et ses marmonnements quand il est tranquille.
     LaunchedEffect(Unit) {
         while (true) {
-            delay(5000L + (Math.random() * 9000).toLong())
-            if (home.ask { asleep() } != true && said == null && Math.random() < .45) voice.noise(Noise.MUTTER) else voice.outside()
+            delay(9000L + (Math.random() * 14_000).toLong())
+            if (home.ask { asleep() } != true && said == null && Math.random() < .3) voice.noise(Noise.MUTTER) else voice.outside()
         }
     }
     LaunchedEffect(recall) { if (recall != null) { delay(14_000); recall = null } }

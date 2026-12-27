@@ -139,9 +139,9 @@ class BondTest {
             val s = Studio(Sheet.of("graine$k"), k / 5.0)
             for (n in Noise.entries) check(n.name, s.noise(n, k), n.gain * .99)
             for (f in Feeling.entries) check(f.name, s.feel(f)!!, .29)
-            for (t in listOf("Oh ! Ta tête m’avait manqué.", "¿Merienda?", "Zzz…", "Hmm", "Tu peux me caresser, me lancer la balle, me nourrir ou me raconter ta journée. Si je fais un truc drôle, caresse-moi juste après.")) check(t, s.speak(t), .74)
-            check("ronron", s.purr(), .29); for (d in listOf(true, false)) check("dehors", s.outside(d, k), .03)
-            for (i in 0..4) check("ton", s.tone(i), .69)
+            for (t in listOf("Oh ! Ta tête m’avait manqué.", "¿Merienda?", "Zzz…", "Hmm", "Tu peux me caresser, me lancer la balle, me nourrir ou me raconter ta journée. Si je fais un truc drôle, caresse-moi juste après.")) check(t, s.speak(t), .54)
+            check("ronron", s.purr(), .23); for (d in listOf(true, false)) check("dehors", s.outside(d, k), .013)
+            for (i in 0..4) check("ton", s.tone(i), .45)
         }
     }
 
@@ -156,11 +156,27 @@ class BondTest {
     }
 
     /** Écrit les sons à écouter ou à regarder : seulement si on le demande. */
+    /** Une oreille se fatigue au-dessus de 2 kHz : presque rien ne doit y passer. */
+    @Test
+    fun `la voix reste ronde`() {
+        fun harsh(a: FloatArray): Double {
+            // Un filtre simple suffit : on compare l'énergie d'une différence lissée à celle du son.
+            var low = .0; var up = .0; var all = .0; val k = 1 - kotlin.math.exp(-2 * PI * 2000 / Studio.RATE)
+            var low2 = .0
+            for (x in a) { low += (x - low) * k; low2 += (low - low2) * k; up += (x - low2) * (x - low2); all += x * x }
+            return up / all
+        }
+        for (i in 0 until 20) for (t in Timbre.entries) {
+            val s = Studio(Sheet.of("graine$i"), i / 20.0, t)
+            for (a in listOf(s.speak("Oh ! Ta tête m’avait manqué."), s.feel(Feeling.DELIGHT)!!, s.noise(Noise.LAUGH), s.noise(Noise.SQUEAK))) assertTrue("graine$i $t ${harsh(a)}", harsh(a) < .5)
+        }
+    }
+
     @Test
     fun `sons a ecouter`() {
         val dir = System.getenv("MOFLO_SONS") ?: return
-        for (seed in listOf("graine1", "graine2")) { val s = Studio(Sheet.of(seed), .4)
-            fun wav(name: String, a: FloatArray) { val b = java.nio.ByteBuffer.allocate(44 + a.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + a.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(Studio.RATE).putInt(Studio.RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(a.size * 2); for (v in a) b.putShort((v * 32000).toInt().toShort()); java.io.File(dir, "$seed-$name.wav").writeBytes(b.array()) }
+        for (seed in listOf("graine1", "graine2")) for (kind in Timbre.entries) { val s = Studio(Sheet.of(seed), .4, kind)
+            fun wav(name: String, a: FloatArray) { val b = java.nio.ByteBuffer.allocate(44 + a.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + a.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(Studio.RATE).putInt(Studio.RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(a.size * 2); for (v in a) b.putShort((v * 32000).toInt().toShort()); java.io.File(dir, "$seed-$kind-$name.wav").writeBytes(b.array()) }
             for (n in Noise.entries) wav(n.name, s.noise(n)); wav("parole", s.speak("Tiens, c’est pour toi. Je l’ai trouvé en chemin.")); wav("ronron", s.purr()); wav("nuit", s.outside(true, 1)); wav("jour", s.outside(false, 1)); wav("joie", s.feel(Feeling.DELIGHT)!!)
         }
     }

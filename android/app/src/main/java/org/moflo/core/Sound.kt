@@ -14,10 +14,20 @@ enum class Noise(
     val mouth: Boolean = false,
     val gain: Double = .5,
 ) {
-    STEP(gain = .1), HOP(gain = .3), LAND(gain = .42), WHOOSH(gain = .3), BOUNCE(gain = .42), HEADER(gain = .5), KICK(gain = .5),
-    KNOCK(gain = .5), SLAP(gain = .7), CHIME(gain = .5), BOING(gain = .5), SLIDE(gain = .35), POP(gain = .3), MUNCH(gain = .4), RUSTLE(gain = .3),
-    SING(true, .75), DANCE(true, .7), LAUGH(true, .75), YAWN(true, .6), STRETCH(true, .55), SNIFF(true, .35), GASP(true, .6),
-    COO(true, .55), MUTTER(true, .4), WHEE(true, .7), GRUMBLE(true, .55), DIZZY(true, .6), HUM(true, .4), SQUEAK(true, .6), BREATH(true, .16),
+    STEP(gain = .08), HOP(gain = .2), LAND(gain = .3), WHOOSH(gain = .14), BOUNCE(gain = .34), HEADER(gain = .36), KICK(gain = .36),
+    KNOCK(gain = .4), SLAP(gain = .42), CHIME(gain = .36), BOING(gain = .34), SLIDE(gain = .24), POP(gain = .26), MUNCH(gain = .26), RUSTLE(gain = .14),
+    SING(true, .5), DANCE(true, .48), LAUGH(true, .46), YAWN(true, .4), STRETCH(true, .36), SNIFF(true, .15), GASP(true, .4),
+    COO(true, .42), MUTTER(true, .26), WHEE(true, .44), GRUMBLE(true, .4), DIZZY(true, .4), HUM(true, .32), SQUEAK(true, .34), BREATH(true, .1),
+}
+
+/** De quoi est faite sa voix. */
+enum class Timbre {
+    /** Une petite gorge, bouche presque fermée. */
+    VOICE,
+    /** Un ocarina qui parle. */
+    FLUTE,
+    /** Des lames de bois pincées, une par syllabe. */
+    KALIMBA,
 }
 
 /** Les voyelles, par leurs trois résonances. */
@@ -38,15 +48,15 @@ private class Note(
  * échantillon. Aucun fichier son. Hauteur, timbre, débit et refrain viennent
  * de la graine ; la voix descend en grandissant.
  */
-class Studio(private val sheet: Sheet, private val young: Double) {
+class Studio(private val sheet: Sheet, private val young: Double, private val timbre: Timbre = Timbre.FLUTE) {
     private val r = sheet.trait("voix")
-    private val pitch = (300 + r.next() * 330) * (1.28 - .28 * young)
+    private val pitch = (270 + r.next() * 170) * (1.18 - .18 * young)
     private val rough = r.next() * .5
-    private val vibrato = 5 + r.next() * 4
-    private val pace = .085 + r.next() * .05
-    private val glide = r.next() * .5 - .15
+    private val vibrato = 4.2 + r.next() * 1.6
+    private val pace = .12 + r.next() * .05
+    private val glide = r.next() * .24 - .08
     /** Plus la créature est petite, plus sa gorge résonne haut. */
-    private val throat = 1.2 + r.next() * .45
+    private val throat = 1.0 + r.next() * .2
     private val nose = r.next()
 
     /** Son refrain à lui, pour la vie : hauteurs et durées, en temps. */
@@ -57,7 +67,9 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         beat.mapIndexed { i, d -> if (i == beat.size - 1) at = if (t.next() < .6) 0 else 5 else if (i > 0) at = (at + t.int(5) - 2).coerceIn(0, 5); scale[at] to d }
     }
 
-    private fun up(semi: Double) = pitch * 2.0.pow(semi / 12)
+    private fun up(semi: Double) = (pitch * 2.0.pow(semi / 12)).let { if (it > HIGH) it / 2 else it }
+    /** Les bruits s'accordent à sa voix : une note de sa gamme, dans le registre voulu. */
+    private fun tuned(semi: Double, near: Double): Double { var h = pitch * 2.0.pow(semi / 12); while (h > near * 1.42) h /= 2; while (h < near / 1.42) h *= 2; return h }
 
     // ---- Paroles ----
 
@@ -68,36 +80,36 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         val out = ArrayList<Note>()
         val clean = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).filter { it.code < 0x300 }
         val syllables = Regex("[^aeiouy]{0,3}?[aeiouy]+").findAll(clean).map { it.value }.toList()
-        // Une longue phrase saute des syllabes : elle tient en deux secondes.
-        val keep = if (syllables.size > 13) syllables.filterIndexed { i, _ -> i * 13 / syllables.size != (i - 1) * 13 / syllables.size || i == 0 } else syllables.ifEmpty { listOf("mu") }
+        // Une longue phrase saute des syllabes : elle tient en une seconde et demie.
+        val keep = if (syllables.size > 8) syllables.filterIndexed { i, _ -> i * 8 / syllables.size != (i - 1) * 8 / syllables.size || i == 0 } else syllables.ifEmpty { listOf("mu") }
         keep.forEachIndexed { i, s ->
             val vowel = when (s.last()) { 'a' -> Vowel.A; 'e' -> Vowel.E; 'i', 'y' -> Vowel.I; 'o' -> Vowel.O; else -> Vowel.U }
             val head = s.firstOrNull { it.isLetter() } ?: 'a'
             val end = i == keep.size - 1
             val asks = clean.trimEnd().endsWith("?") && i >= keep.size - 2
-            val semi = scale[rng.int(3 + (3 * excited).toInt())] - 2 + (if (asks) 5 else 0) - if (end && !asks) 1.5 else .0
-            out += Note(up(semi), pace * (.85 + .45 * rng.next()) * (if (end) 1.5 else 1.0), if (asks) .35 else glide * (if (end) .4 else 1.0), if (head in "mn") Vowel.U else vowel, vowel, .03, if (i == 0) 1.0 else .8 + .2 * rng.next(), if (' ' in s || ',' in s || '.' in s) .05 else .012, if (head in "ptkcqbdg") .8 else if (head in "sfjzvh") .4 else .0)
+            val semi = scale[rng.int(3 + (3 * excited).toInt())] - 2 + (if (asks) 4 else 0) - if (end && !asks) 1.5 else .0
+            out += Note(up(semi), pace * (.85 + .45 * rng.next()) * (if (end) 1.5 else 1.0), if (asks) .2 else glide * (if (end) .4 else 1.0), if (head in "mn") Vowel.U else vowel, vowel, .03, if (i == 0) 1.0 else .8 + .2 * rng.next(), if (' ' in s || ',' in s || '.' in s) .05 else .012, if (head in "ptkcqbdg") .25 else .0)
         }
-        return level(utter(out), .75)
+        return finish(utter(out), .55)
     }
 
     fun feel(f: Feeling): FloatArray? {
         fun n(semi: Double, d: Double, g: Double, a: Vowel, b: Vowel = a, air: Double = .04) = Note(up(semi), d, g, a, b, air)
         val notes = when (f) {
-            Feeling.DELIGHT -> listOf(n(4.0, .1, .3, Vowel.I), n(8.0, .1, .3, Vowel.I), n(13.0, .26, .3, Vowel.U, Vowel.I))
-            Feeling.PROUD -> listOf(n(4.0, .11, .0, Vowel.A), n(7.0, .11, .0, Vowel.A), n(11.0, .11, .0, Vowel.A), n(16.0, .36, .1, Vowel.A, Vowel.I))
+            Feeling.DELIGHT -> listOf(n(.0, .13, .06, Vowel.O), n(4.0, .13, .06, Vowel.O), n(9.0, .34, .05, Vowel.U, Vowel.A))
+            Feeling.PROUD -> listOf(n(.0, .13, .0, Vowel.O), n(4.0, .13, .0, Vowel.O), n(7.0, .13, .0, Vowel.O), n(12.0, .42, .0, Vowel.O, Vowel.A))
             Feeling.PLEASED -> listOf(n(3.0, .24, .3, Vowel.U, Vowel.A))
-            Feeling.SURPRISED -> listOf(n(3.0, .2, .8, Vowel.O, Vowel.A, .15))
-            Feeling.CURIOUS -> listOf(n(.0, .12, .1, Vowel.O), n(4.0, .24, .5, Vowel.O, Vowel.I))
+            Feeling.SURPRISED -> listOf(n(2.0, .22, .4, Vowel.O, Vowel.A, .1))
+            Feeling.CURIOUS -> listOf(n(.0, .12, .1, Vowel.O), n(4.0, .28, .25, Vowel.O, Vowel.A))
             Feeling.MEH -> listOf(n(-1.0, .16, -.2, Vowel.E), n(-4.0, .32, -.35, Vowel.E, Vowel.U))
             Feeling.CALM -> listOf(n(-1.0, .34, -.12, Vowel.U, Vowel.O, .1))
             Feeling.SLEEPY -> listOf(n(-5.0, .5, -.15, Vowel.U, Vowel.U, .3))
         }
-        return level(utter(notes), if (f == Feeling.SLEEPY) .3 else .75)
+        return finish(utter(notes), if (f == Feeling.SLEEPY) .3 else .52)
     }
 
-    /** Cinq notes, pour les jeux et le salut. */
-    fun tone(i: Int) = level(utter(listOf(Note(up(doubleArrayOf(.0, 4.0, 7.0, 12.0, 9.0)[i % 5]), .3, .03, Vowel.entries[i % 5], Vowel.entries[i % 5], .02, 1.0, .01, .5))), .7)
+    /** Cinq notes, pour les jeux et le salut : toujours des lames, nettes et douces. */
+    fun tone(i: Int) = finish(pluck(tuned(.0, 330.0) * 2.0.pow(doubleArrayOf(.0, 4.0, 7.0, 12.0, 9.0)[i % 5] / 12), .7), .46)
 
     // ---- Bruits ----
 
@@ -107,38 +119,38 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         fun j(a: Double) = 1 + (v.next() - .5) * 2 * a
         fun note(semi: Double, d: Double, g: Double, a: Vowel, b: Vowel = a, air: Double = .04, loud: Double = 1.0, rest: Double = .018) = Note(up(semi), d, g, a, b, air, loud, rest)
         val raw = when (n) {
-            Noise.STEP -> knock(260 * j(.2), .6, .045, .5, v)
-            Noise.HOP -> sweep(240 * j(.1), 640 * j(.1), .13, .15)
-            Noise.LAND -> knock(170 * j(.12), .55, .16, .35, v)
-            Noise.WHOOSH -> wind(.34, 500.0, 1900.0, v)
-            Noise.BOUNCE -> knock(330 * j(.08), .6, .11, .12, v)
-            Noise.HEADER -> mix(knock(560 * j(.08), .7, .1, .15, v), sweep(900.0, 1300.0, .05, .1))
-            Noise.KICK -> knock(230 * j(.1), .45, .13, .5, v)
-            Noise.KNOCK -> join(List(3) { glass(j(.03), v) }, .17)
-            Noise.SLAP -> mix(wind(.07, 2600.0, 1200.0, v), knock(300.0, .5, .1, .8, v))
-            Noise.CHIME -> join(listOf(.0, 4.0, 7.0, 12.0).map { bell(up(it + 12).coerceIn(600.0, 1800.0)) }, .085)
-            Noise.BOING -> spring(.55)
-            Noise.SLIDE -> sweep(1100 * j(.1), 620 * j(.1), .34, .5)
-            Noise.POP -> sweep(420 * j(.06), 900.0, .05, .1)
-            Noise.MUNCH -> join(List(6) { crunch(v) }, .4)
-            Noise.RUSTLE -> join(List(3) { wind(.12, 2200 * j(.2), 1500.0, v) }, .1)
+            Noise.STEP -> tap(tuned(.0, 300.0) * j(.06), .06)
+            Noise.HOP -> sweep(tuned(.0, 220.0), tuned(7.0, 420.0), .14, .06)
+            Noise.LAND -> tap(tuned(.0, 230.0), .16)
+            Noise.WHOOSH -> wind(.4, 380.0, 1000.0, v)
+            Noise.BOUNCE -> tap(tuned(7.0, 360.0), .14)
+            Noise.HEADER -> mix(tap(tuned(.0, 330.0), .14), pluck(tuned(7.0, 520.0), .3))
+            Noise.KICK -> tap(tuned(.0, 270.0), .17)
+            Noise.KNOCK -> join(List(3) { tap(tuned(.0, 420.0) * j(.02), .1) }, .19)
+            Noise.SLAP -> mix(wind(.09, 1300.0, 700.0, v), tap(tuned(.0, 240.0), .15))
+            Noise.CHIME -> join(listOf(.0, 4.0, 7.0, 12.0).map { pluck(tuned(.0, 440.0) * 2.0.pow(it / 12), .9) }, .11)
+            Noise.BOING -> spring(.6)
+            Noise.SLIDE -> sweep(tuned(7.0, 620.0), tuned(.0, 330.0), .42, .05)
+            Noise.POP -> sweep(tuned(.0, 330.0), tuned(7.0, 560.0), .07, .04)
+            Noise.MUNCH -> join(List(4) { crunch(v) }, .42)
+            Noise.RUSTLE -> join(List(2) { wind(.2, 1200 * j(.15), 800.0, v) }, .16)
             Noise.SING -> song(2.9, .72, listOf(Vowel.A, Vowel.O, Vowel.A, Vowel.U))
-            Noise.DANCE -> song(3.5, .6, listOf(Vowel.U, Vowel.A)).also { s -> for (b in 0 until 6) add(s, knock(if (b % 2 == 0) 170.0 else 420.0, .6, .1, if (b % 2 == 0) .25 else .9, v), (b * .6 * RATE).toInt(), .5) }
-            Noise.LAUGH -> utter(List(6) { i -> note(7 - i * .9 + v.next(), .1, -.25, Vowel.I, Vowel.E, .12, 1 - i * .08, .045) })
-            Noise.YAWN -> utter(listOf(note(2.0, 1.35, -.5, Vowel.U, Vowel.A, .28), note(-6.0, .3, -.2, Vowel.A, Vowel.U, .5, .5, .0)))
-            Noise.STRETCH -> utter(listOf(note(-2.0, .95, .55, Vowel.I, Vowel.I, .1), note(-3.0, .4, -.4, Vowel.A, Vowel.O, .4, .7)))
-            Noise.SNIFF -> join(List(4) { wind(.1, 1500 * j(.1), 2700.0, v) }, .24)
-            Noise.GASP -> utter(listOf(note(6.0, .24, .7, Vowel.O, Vowel.I, .3)))
+            Noise.DANCE -> song(3.5, .6, listOf(Vowel.U, Vowel.A)).also { s -> for (b in 0 until 6) add(s, tap(tuned(if (b % 2 == 0) .0 else 7.0, if (b % 2 == 0) 220.0 else 330.0), .14), (b * .6 * RATE).toInt(), .45) }
+            Noise.LAUGH -> utter(List(5) { i -> note(doubleArrayOf(7.0, 9.0, 7.0, 4.0, 2.0)[i], .11, -.1, Vowel.O, Vowel.A, .1, 1 - i * .1, .05) })
+            Noise.YAWN -> utter(listOf(note(2.0, 1.2, -.4, Vowel.U, Vowel.A, .16), note(-5.0, .35, -.15, Vowel.A, Vowel.U, .25, .5, .0)))
+            Noise.STRETCH -> utter(listOf(note(-2.0, .8, .3, Vowel.U, Vowel.O, .08), note(.0, .45, -.3, Vowel.A, Vowel.O, .2, .7)))
+            Noise.SNIFF -> join(List(3) { wind(.13, 700 * j(.1), 1150.0, v) }, .26)
+            Noise.GASP -> utter(listOf(note(4.0, .26, .35, Vowel.O, Vowel.A, .16)))
             Noise.COO -> utter(listOf(note(1.0 + v.next() * 3, .34, .18, Vowel.U, Vowel.O, .08), note(4.0, .42, -.2, Vowel.O, Vowel.U, .1, .8)))
-            Noise.MUTTER -> utter(List(2 + v.int(4)) { note(-3 + v.next() * 7, .08 + v.next() * .1, v.next() * .5 - .2, Vowel.entries[v.int(5)], Vowel.entries[v.int(5)], .08, .7 + v.next() * .3, .02 + v.next() * .07) })
-            Noise.WHEE -> utter(listOf(note(3.0, .85, .75, Vowel.U, Vowel.I, .06)))
+            Noise.MUTTER -> utter(List(2 + v.int(4)) { note(doubleArrayOf(-3.0, .0, 2.0, 4.0, 7.0)[v.int(5)], .13 + v.next() * .1, v.next() * .16 - .08, Vowel.entries[v.int(5)], Vowel.entries[v.int(5)], .08, .7 + v.next() * .3, .03 + v.next() * .07) })
+            Noise.WHEE -> utter(listOf(note(.0, .8, .6, Vowel.U, Vowel.A, .06)))
             Noise.GRUMBLE -> utter(listOf(note(-7.0, .5, -.2, Vowel.O, Vowel.U, .12), note(-9.0, .35, .1, Vowel.U, Vowel.U, .12, .7)))
-            Noise.DIZZY -> utter(List(5) { i -> note(7.0 - i * 2.5, .34, if (i % 2 == 0) .3 else -.3, Vowel.O, Vowel.U, .08, 1 - i * .1, .0) })
+            Noise.DIZZY -> utter(List(5) { i -> note(doubleArrayOf(7.0, 4.0, 2.0, .0, -3.0)[i], .34, if (i % 2 == 0) .16 else -.16, Vowel.O, Vowel.U, .08, 1 - i * .1, .0) })
             Noise.HUM -> song(2.9, 1.0, listOf(Vowel.U, Vowel.U), -5.0)
-            Noise.SQUEAK -> utter(List(3) { note(12 + v.next() * 4, .09, .4, Vowel.I, Vowel.I, .08, 1.0, .05) })
+            Noise.SQUEAK -> utter(List(3) { note(doubleArrayOf(4.0, 7.0, 9.0)[v.int(3)], .1, .18, Vowel.U, Vowel.O, .06, 1.0, .05) })
             Noise.BREATH -> wind(1.7, 420.0, 300.0, v)
         }
-        return level(raw, n.gain)
+        return finish(raw, n.gain, if (n == Noise.BREATH || n == Noise.STEP) .0 else .2)
     }
 
     /** Un ronronnement de quelques secondes, dont la fin rejoint le début. */
@@ -156,15 +168,15 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         }
         val fade = RATE / 50
         for (i in 0 until fade) { val k = i / fade.toFloat(); out[i] *= k; out[size - 1 - i] *= k }
-        return level(out, .3)
+        return level(out, .24)
     }
 
     /** Le dehors, entendu par la fenêtre. */
     fun outside(night: Boolean, take: Int): FloatArray {
         val v = Rng("${sheet.seed}/dehors/$take")
-        if (night) return level(join(List(3 + v.int(3)) { sing(4300.0 + 200 * v.next(), 4300.0, .16, 34.0) }, .3), .035)
-        val base = 2300 + v.next() * 900
-        return level(join(List(2 + v.int(5)) { sing(base * (.9 + .5 * v.next()), base * (.9 + .5 * v.next()), .07 + .1 * v.next(), 22.0) }, .13 + .06 * v.next()), .06)
+        if (night) return level(join(List(3 + v.int(3)) { sing(3100.0 + 100 * v.next(), 3100.0, .2, 26.0) }, .34), .014)
+        val base = 1700 + v.next() * 500
+        return level(join(List(2 + v.int(5)) { sing(base * (.9 + .5 * v.next()), base * (.9 + .5 * v.next()), .07 + .1 * v.next(), 22.0) }, .15 + .06 * v.next()), .035)
     }
 
     private fun song(seconds: Double, beat: Double, vowels: List<Vowel>, down: Double = .0): FloatArray {
@@ -182,37 +194,31 @@ class Studio(private val sheet: Sheet, private val young: Double) {
 
     // ---- Fabrication ----
 
-    /** La gorge : des harmoniques, pesées par les résonances de la voyelle, plus un peu de souffle. */
+    /** La gorge. Les syllabes se lient ; la hauteur et le timbre glissent, sans jamais sauter. */
     private fun utter(notes: List<Note>): FloatArray {
+        if (timbre == Timbre.KALIMBA) return plucked(notes)
         val out = FloatArray(notes.sumOf { ((it.seconds + it.rest) * RATE).toInt() } + 8)
-        val hiss = Rng("${sheet.seed}/souffle"); val soft = Low(3800.0)
-        var at = 0; var phase = .0
-        val amp = DoubleArray(MOST + 1)
+        val hiss = Rng("${sheet.seed}/souffle"); val soft = Low(1500.0); val soft2 = Low(2200.0)
+        var at = 0; var phase = .0; var hz = notes.firstOrNull()?.hz ?: return out
+        val want = DoubleArray(MOST + 1); val amp = DoubleArray(MOST + 1)
         for (n in notes) {
             val len = (n.seconds * RATE).toInt()
-            var count = 1; var hz = n.hz; var total = 1.0
+            var goal = n.hz
             for (i in 0 until len) {
                 val t = i / len.toDouble()
                 if (i % 96 == 0) {
                     // Le vibrato n'arrive que sur les notes tenues.
-                    val shake = min(1.0, max(.0, i / RATE.toDouble() - .12) * 6)
-                    hz = max(60.0, n.hz * (1 + n.glide * t * .6) * (1 + .016 * shake * sin(2 * PI * vibrato * i / RATE)))
-                    count = min(MOST, (7500 / hz).toInt().coerceAtLeast(1)); total = .0
-                    fun f(a: Double, b: Double) = (a + (b - a) * t) * throat
-                    val f1 = f(n.from.a, n.to.a); val f2 = f(n.from.b, n.to.b); val f3 = f(n.from.c, n.to.c)
-                    for (k in 1..count) {
-                        val h = k * hz
-                        fun near(c: Double, w: Double) = 1 / (1 + ((h - c) / w).let { it * it })
-                        amp[k] = (near(f1, 190.0) + .62 * near(f2, 240.0) + .3 * near(f3, 340.0) + .05 + (if (k == 1) .3 * nose else .0)) * k.toDouble().pow(-.55 + rough * .5)
-                        total += amp[k] * amp[k]
-                    }
-                    total = 1 / kotlin.math.sqrt(total)
+                    val shake = min(1.0, max(.0, i / RATE.toDouble() - .2) * 4)
+                    goal = max(60.0, n.hz * (1 + n.glide * t * .6) * (1 + .009 * shake * sin(2 * PI * vibrato * i / RATE)))
+                    colour(want, goal, n, t)
                 }
+                hz += (goal - hz) * .006
                 phase += hz / RATE; if (phase >= 1) phase -= 1.0
                 var s = .0
-                for (k in 1..count) s += amp[k] * wave(phase * k)
-                s = s * total * (1 - n.air) + soft.go(hiss.next() * 2 - 1) * (n.air * 1.6 + if (i < 260) n.hit * .7 * (1 - i / 260.0) else .0)
-                val env = min(1.0, i / (RATE * if (n.hit > .3) .004 else .014)) * min(1.0, (len - i) / (RATE * min(.05, n.seconds * .35))) * (1 - .35 * t)
+                for (k in 1..MOST) { amp[k] += (want[k] - amp[k]) * .008; if (amp[k] > 1e-4) s += amp[k] * wave(phase * k) }
+                s = s * (1 - n.air) + soft2.go(soft.go(hiss.next() * 2 - 1)) * (n.air * 1.5 + if (i < 500) n.hit * .5 * (1 - i / 500.0) else .0)
+                // Une cloche arrondie des deux côtés : ni claquement au départ, ni coupure à la fin.
+                val env = round(i / (RATE * min(if (n.hit > .1) .016 else .03, n.seconds * .3))) * round((len - i) / (RATE * min(.09, n.seconds * .45))) * (1 - .25 * t)
                 out[at + i] = (s * env * n.loud).toFloat()
             }
             at += len + (n.rest * RATE).toInt()
@@ -220,10 +226,47 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         return out
     }
 
-    /** Un choc : une hauteur qui tombe, un peu de matière. */
-    private fun knock(hz: Double, drop: Double, seconds: Double, grit: Double, v: Rng): FloatArray {
-        val low = Low(1800.0); var p = .0
-        return FloatArray((seconds * RATE).toInt()).also { o -> for (i in o.indices) { val t = i / o.size.toDouble(); p += hz * (1 - drop * t) / RATE; o[i] = ((wave(p) + .35 * wave(p * 2) + .15 * wave(p * 3) + grit * low.go(v.next() * 2 - 1) * exp(-t * 9)) * exp(-t * 5) * edge(i, o.size)).toFloat() } }
+    /** Le poids de chaque harmonique. Il chute vite : c'est ce qui fait une voix ronde plutôt qu'un bourdon. */
+    private fun colour(to: DoubleArray, hz: Double, n: Note, t: Double) {
+        var total = .0
+        fun f(a: Double, b: Double) = (a + (b - a) * t) * throat
+        val f1 = f(n.from.a, n.to.a); val f2 = f(n.from.b, n.to.b); val open = f(n.from.a, n.to.a) / 850
+        for (k in 1..MOST) {
+            val h = k * hz
+            fun near(c: Double, w: Double) = 1 / (1 + ((h - c) / w).let { it * it })
+            to[k] = if (h > 4200) .0
+            else if (timbre == Timbre.FLUTE) when (k) { 1 -> 1.0; 2 -> .1 + .26 * open; 3 -> .03 + .1 * open; 4 -> .03 * open; else -> .0 }
+            else (.12 + near(f1, 240.0) + .7 * near(f2, 280.0)) * k.toDouble().pow(-.85 + rough * .3) + if (k == 1) .25 * nose else .0
+            total += to[k] * to[k]
+        }
+        total = 1 / kotlin.math.sqrt(total); for (k in 1..MOST) to[k] *= total
+    }
+
+    /** Une lame par syllabe ; les notes tenues résonnent plus longtemps. */
+    private fun plucked(notes: List<Note>): FloatArray {
+        val out = FloatArray(notes.sumOf { ((it.seconds + it.rest) * RATE).toInt() } + RATE * 6 / 10)
+        var at = 0
+        for (n in notes) { add(out, pluck(n.hz * (1 + n.glide * .3), .35 + n.seconds), at, n.loud); at += ((n.seconds + n.rest) * RATE).toInt() }
+        return out
+    }
+
+    private fun round(x: Double) = x.coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }
+
+    /** Une lame de kalimba : une note pure, une étincelle au départ. */
+    private fun pluck(hz: Double, seconds: Double) = FloatArray((seconds * RATE).toInt()).also { o ->
+        for (i in o.indices) {
+            val t = i / RATE.toDouble()
+            o[i] = ((sin(2 * PI * hz * t) + .14 * sin(4 * PI * hz * t) * exp(-t * 9) + .1 * sin(2 * PI * min(3600.0, hz * 5.4) * t) * exp(-t * 45)) * exp(-t * 6.5) * round(i / (RATE * .005)) * round((o.size - i) / (RATE * .06))).toFloat()
+        }
+    }
+
+    /** Un petit choc rond, comme du bois sous un tapis : la hauteur tombe à peine, rien ne crépite. */
+    private fun tap(hz: Double, seconds: Double): FloatArray {
+        var p = .0
+        return FloatArray((seconds * RATE).toInt()).also { o -> for (i in o.indices) {
+            val t = i / o.size.toDouble(); p += hz * (1 + .5 * exp(-t * 14)) / RATE
+            o[i] = ((wave(p) + .16 * wave(p * 2) * exp(-t * 8)) * exp(-t * 5) * round(i / (RATE * .004)) * round((1 - t) * 5)).toFloat()
+        } }
     }
 
     private fun sweep(from: Double, to: Double, seconds: Double, rich: Double): FloatArray {
@@ -246,10 +289,8 @@ class Studio(private val sheet: Sheet, private val young: Double) {
         } }
     }
 
-    private fun glass(k: Double, v: Rng) = FloatArray((.12 * RATE).toInt()).also { o -> for (i in o.indices) { val t = i / RATE.toDouble(); o[i] = ((.8 * sin(2 * PI * 780 * k * t) * exp(-t * 45) + .5 * sin(2 * PI * 2150 * k * t) * exp(-t * 60) + .25 * sin(2 * PI * 3400 * k * t) * exp(-t * 90) + .2 * (v.next() - .5) * exp(-t * 400)) * edge(i, o.size)).toFloat() } }
-    private fun bell(hz: Double) = FloatArray((.5 * RATE).toInt()).also { o -> for (i in o.indices) { val t = i / RATE.toDouble(); o[i] = ((sin(2 * PI * hz * t) + .4 * sin(2 * PI * hz * 2.76 * t) * exp(-t * 14) + .2 * sin(2 * PI * hz * 2 * t)) * exp(-t * 7) * edge(i, o.size)).toFloat() } }
-    private fun spring(seconds: Double): FloatArray { var p = .0; return FloatArray((seconds * RATE).toInt()).also { o -> for (i in o.indices) { val t = i / RATE.toDouble(); p += (260 + 170 * sin(2 * PI * 13 * t) * exp(-t * 4) + 160 * t) / RATE; o[i] = ((wave(p) + .5 * wave(p * 2) + .25 * wave(p * 3)) * exp(-t * 6) * edge(i, o.size)).toFloat() } } }
-    private fun crunch(v: Rng): FloatArray { val low = Low(2400.0); return FloatArray((.13 * RATE).toInt()).also { o -> var g = .0; for (i in o.indices) { val t = i / o.size.toDouble(); if (v.next() < .02) g = .4 + .6 * v.next(); g *= .994; o[i] = (low.go(v.next() * 2 - 1) * g * (1 - t) * edge(i, o.size)).toFloat() } } }
+    private fun spring(seconds: Double): FloatArray { val base = tuned(.0, 300.0); var p = .0; return FloatArray((seconds * RATE).toInt()).also { o -> for (i in o.indices) { val t = i / RATE.toDouble(); p += base * (1 + .3 * sin(2 * PI * 9 * t) * exp(-t * 5) + .25 * t) / RATE; o[i] = ((wave(p) + .15 * wave(p * 2)) * exp(-t * 6) * round(i / (RATE * .006)) * edge(i, o.size)).toFloat() } } }
+    private fun crunch(v: Rng): FloatArray { val low = Low(900.0); val low2 = Low(1300.0); return FloatArray((.15 * RATE).toInt()).also { o -> var g = .0; var e = .0; for (i in o.indices) { val t = i / o.size.toDouble(); if (v.next() < .012) g = .4 + .6 * v.next(); g *= .994; e += (g - e) * .02; o[i] = (low2.go(low.go(v.next() * 2 - 1)) * e * (1 - t) * edge(i, o.size)).toFloat() } } }
 
     private fun edge(i: Int, n: Int) = min(1.0, min(i / 40.0, (n - 1 - i) / 160.0))
     private fun mix(a: FloatArray, b: FloatArray) = FloatArray(max(a.size, b.size)) { a.getOrElse(it) { 0f } + b.getOrElse(it) { 0f } }
@@ -261,14 +302,31 @@ class Studio(private val sheet: Sheet, private val young: Double) {
     }
     private fun level(a: FloatArray, peak: Double): FloatArray { val m = a.maxOf { abs(it) }; if (m > 1e-6f) { val k = (peak / m).toFloat(); for (i in a.indices) a[i] *= k }; return a }
 
+    /** La chambre répond : un court écho feutré, qui donne au son un endroit où vivre. */
+    private fun finish(a: FloatArray, peak: Double, wet: Double = .2): FloatArray {
+        if (wet == .0) return level(a, peak)
+        val out = FloatArray(a.size + RATE * 35 / 100)
+        val dark = Low(3400.0); val room = Low(1700.0)
+        val lines = intArrayOf(641, 809, 977, 1163).map { DoubleArray(it) }
+        for (i in out.indices) {
+            val x = if (i < a.size) dark.go(a[i].toDouble()) else dark.go(.0)
+            var y = .0
+            for (l in lines) { val k = i % l.size; val b = l[k]; y += b; l[k] = x + b * .72 }
+            out[i] = ((x + wet * room.go(y)) * round((out.size - i) / (RATE * .12))).toFloat()
+        }
+        return level(out, peak)
+    }
+
     /** Un filtre passe-bas du premier ordre. */
     private class Low(hz: Double) { private val k = 1 - exp(-2 * PI * hz / RATE); private var y = .0; fun go(x: Double): Double { y += (x - y) * k; return y } }
 
     companion object {
         const val RATE = 22050
-        private const val MOST = 18
+        private const val MOST = 12
+        /** Au-dessus, une voix devient un sifflet. */
+        private const val HIGH = 860.0
         private val table = FloatArray(1025) { sin(2 * PI * it / 1024).toFloat() }
         /** Un sinus lu dans une table : la phase est en tours. */
-        private fun wave(p: Double) = table[((p - kotlin.math.floor(p)) * 1024).toInt()].toDouble()
+        private fun wave(p: Double) = ((p - kotlin.math.floor(p)) * 1024).let { val i = it.toInt(); table[i] + (table[i + 1] - table[i]) * (it - i) }
     }
 }
