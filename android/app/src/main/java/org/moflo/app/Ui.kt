@@ -244,6 +244,14 @@ fun GiftIcon(gift: org.moflo.core.Gift, size: Dp) {
     Image(image, null, Modifier.size(size))
 }
 
+/** Une vignette des histoires ou des visiteurs. [veiled] : seulement son ombre, pas encore rencontré. */
+@Composable
+fun TaleIcon(cell: Int, size: Dp, veiled: Boolean = false) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val image = remember(cell, px) { Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { val c = Canvas(it); c.scale(px / 100f, px / 100f); Decor.tale(c, cell) }.asImageBitmap() }
+    Image(image, null, Modifier.size(size), alpha = if (veiled) .22f else 1f, colorFilter = if (veiled) androidx.compose.ui.graphics.ColorFilter.tint(Ink) else null)
+}
+
 /** Le ronronnement : une vibration très douce, tant que la main caresse. */
 class Purring(context: Context) {
     @Suppress("DEPRECATION")

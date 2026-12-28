@@ -14,6 +14,7 @@ object Debug {
     var idea: Idea? = null
     var screen = Screen.HOME
     var recall = false
+    var caller: Caller? = null
     /** Une main robot joue aux mini-jeux. */
     var auto = false
 
@@ -43,6 +44,11 @@ object Debug {
         i.getStringExtra("salute")?.let { s -> home.tell { life.salute = s.split(',').map(Stroke::valueOf) } }
         i.getStringExtra("found")?.let { s -> home.tell { s.split(',').forEach { life.treasures[Gift.valueOf(it).ordinal] = 1.0 } } }
         i.getStringExtra("idea")?.let { idea = Idea.valueOf(it) }
+        // --es tale COCOON:2 : le deuxième chapitre a été vécu hier. --es tales COCOON,CABIN : terminées. --es caller SNAIL --es callers SNAIL,BIRD
+        i.getStringExtra("tales")?.let { s -> home.tell { life.saga.done.clear(); s.split(',').filter { it.isNotEmpty() }.forEach { life.saga.done += Tale.valueOf(it) } } }
+        i.getStringExtra("tale")?.let { s -> home.tell { life.saga.at = System.currentTimeMillis() - (if (s.endsWith("!")) 0 else 5 * DAY); s.removeSuffix("!").split(':').let { (t, n) -> life.saga.chapter = n.toInt(); life.saga.tale = if (n == "0") null else Tale.valueOf(t) } } }
+        i.getStringExtra("callers")?.let { s -> home.tell { s.split(',').forEach { life.saga.seen[Caller.valueOf(it).ordinal] = 1.0 } } }
+        i.getStringExtra("caller")?.let { caller = Caller.valueOf(it) }
         // Le chemin : --es practice BALL:12,DRAW:3 --es shown BALL:2 --ei bloom 2 --es feast STAGE:KID --es dream TOPIC:SEA+GIFT:SOCK --ei plant 9
         fun pairs(k: String, set: (Talent, Double) -> Unit) = i.getStringExtra(k)?.split(',')?.forEach { p -> set(Talent.valueOf(p.substringBefore(':')), p.substringAfter(':').toDouble()) }
         home.tell {

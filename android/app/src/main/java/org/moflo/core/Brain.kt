@@ -28,7 +28,7 @@ enum class Feeling { DELIGHT, PLEASED, CALM, SURPRISED, SLEEPY, MEH, CURIOUS, PR
  * le widget et le fond d'écran, qui calculent chacun de leur côté, tombent
  * d'accord.
  */
-class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
+class Brain(val life: Life, internal val clock: Clock = Clock.LOCAL) {
     val temper = Temper(life.sheet)
     private val innate = life.sheet.trait("gouts").let { r -> DoubleArray(Food.entries.size) { r.next() * 2 - 1 } }
     private val favorite = life.sheet.trait("caresse").let { r -> DoubleArray(Zone.entries.size) { r.next() } }
@@ -38,6 +38,7 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         private set
     private var lastTrickAt = 0L
     private var bedAsked = 0L
+    private var taleAsked = 0L
 
     fun advance(now: Long) {
         // Une horloge reculée ne doit pas figer la créature.
@@ -442,6 +443,8 @@ class Brain(val life: Life, private val clock: Clock = Clock.LOCAL) {
         val l = life
         // Une nouveauté passe avant tout. Le lit, lui, ne se réclame qu'une fois par soirée.
         if (l.path.fresh() != null) return Idea.SHOW
+        // La suite de l'histoire ensuite, sans insister si l'on fait autre chose.
+        if (now - taleAsked !in 0..10 * MINUTE && due(now) != null) { taleAsked = now; return Idea.TALE }
         if (bedtime(now) && now - l.tucked > 12 * HOUR && now - bedAsked > 6 * HOUR) { bedAsked = now; return Idea.BED }
         val w = mapOf(
             Idea.GIFT to if (found(now)) 6.0 else .0,

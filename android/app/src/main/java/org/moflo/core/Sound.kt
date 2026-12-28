@@ -15,7 +15,7 @@ enum class Noise(
     val gain: Double = .5,
 ) {
     STEP(gain = .08), HOP(gain = .2), LAND(gain = .3), WHOOSH(gain = .14), BOUNCE(gain = .34), HEADER(gain = .36), KICK(gain = .36),
-    KNOCK(gain = .4), SLAP(gain = .42), CHIME(gain = .36), BOING(gain = .34), SLIDE(gain = .24), POP(gain = .26), MUNCH(gain = .26), RUSTLE(gain = .14),
+    KNOCK(gain = .4), SLAP(gain = .42), CHIME(gain = .36), BOING(gain = .34), SLIDE(gain = .24), POP(gain = .26), MUNCH(gain = .26), RUSTLE(gain = .14), CHIRP(gain = .2),
     SING(true, .5), DANCE(true, .48), LAUGH(true, .46), YAWN(true, .4), STRETCH(true, .36), SNIFF(true, .15), GASP(true, .4),
     COO(true, .42), MUTTER(true, .26), WHEE(true, .44), GRUMBLE(true, .4), DIZZY(true, .4), HUM(true, .32), SQUEAK(true, .34), BREATH(true, .1),
 }
@@ -125,6 +125,7 @@ class Studio(private val sheet: Sheet, private val young: Double) {
             Noise.POP -> sweep(tuned(.0, 330.0), tuned(7.0, 560.0), .07, .04)
             Noise.MUNCH -> join(List(4) { crunch(v) }, .42)
             Noise.RUSTLE -> join(List(2) { wind(.2, 1200 * j(.15), 800.0, v) }, .16)
+            Noise.CHIRP -> (1900 + v.next() * 300).let { b -> join(List(4 + v.int(3)) { sing(b * (.9 + .4 * v.next()), b * (.9 + .4 * v.next()), .08 + .07 * v.next(), 22.0) }, .14) }
             // Un refrain par palier ; au dernier, il se répond à lui-même, une quarte plus bas.
             Noise.SING -> listOf(Vowel.A, Vowel.O, Vowel.A, Vowel.U).let { w -> if (take % 4 < 3) song(2.9, .72, w, tune = tunes[take % 4]) else song(2.9, .72, w).also { a -> add(a, song(2.9, .72, w.reversed(), -5.0), 0, .55) } }
             Noise.DANCE -> song(3.5, .6, listOf(Vowel.U, Vowel.A)).also { s -> for (b in 0 until 6) add(s, tap(tuned(if (b % 2 == 0) .0 else 7.0, if (b % 2 == 0) 220.0 else 330.0), .14), (b * .6 * RATE).toInt(), .45) }

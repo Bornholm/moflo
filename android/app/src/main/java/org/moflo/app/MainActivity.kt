@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -209,6 +210,15 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         voice.speak(line.text, if (s == Say.COMFORT || s == Say.SLEEPING) .0 else .6)
     }
 
+    /** L'histoire en cours : la consigne à toucher, puis ce qui s'est passé. */
+    var page by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    fun tell(line: Line) { said = line; saidAt++; voice.speak(line.text, .6) }
+    /** Une histoire attend demain : c'est de ça qu'il parle en te quittant. */
+    fun tomorrow(): Boolean {
+        val line = home.ask { life.saga.tale?.takeIf { due(System.currentTimeMillis()) == null }?.let { speech.after(Chapter(it, life.saga.chapter), life) } } ?: return false
+        tell(line); return true
+    }
+
     /** Il a envie de bavarder : une opinion, un copain, une histoire, selon ce qu'il sait faire. */
     var doing by remember { mutableStateOf<Room?>(null) }
     /** Il raconte ce qu'il a lu. Faux s'il n'a rien de nouveau à dire là-dessus. */
@@ -250,7 +260,10 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                 is Cue.Dozed -> { if (c.first) voice.noise(Noise.CHIME); say(Say.SLEEPING) }
                 is Cue.Dizzy -> say(Say.DIZZY)
                 is Cue.Slipping -> { voice.noise(Noise.SLIDE); say(Say.SLIDE) }
-                is Cue.Wants -> if (c.idea == Idea.CHAT) chat() else if (c.idea != Idea.SHOW) {
+                is Cue.Opens -> { page = c.chapter?.let { speech.prompt(it) to true }; c.chapter?.let { n -> home.ask { speech.opens(n, life) }?.let(::tell) } }
+                is Cue.Told -> { purr.tap(); voice.noise(Noise.CHIME); page = speech.outcome(c.chapter) to false; home.ask { speech.after(c.chapter, life) }?.let(::tell) }
+                is Cue.Called -> { page = context.getString(if (c.first) R.string.caller_first else R.string.caller_again, speech.name(c.who)) to false; if (c.awake) home.ask { speech.about(c.who, life) }?.let(::tell) }
+                is Cue.Wants -> if (c.idea == Idea.CHAT) chat() else if (c.idea != Idea.SHOW && c.idea != Idea.TALE) {
                     if (c.idea == Idea.DEAR) { home.tell { baptize(System.currentTimeMillis()) }; voice.noise(Noise.CHIME) }
                     say(when (c.idea) { Idea.GIFT -> Say.GIFT; Idea.BALL -> Say.BRING; Idea.BOWL -> Say.HUNGRY; Idea.GLASS -> Say.GLASS; Idea.FIVE -> Say.FIVE; Idea.SALUTE -> Say.SALUTE; Idea.DRAW -> Say.DRAW; Idea.DEAR -> Say.DEAR; else -> Say.BED })
                     // Sur un petit écran, l'astuce cacherait l'objet posé devant lui.
@@ -265,7 +278,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                 is Cue.Tucked -> { purr.tap(); voice.noise(Noise.COO); say(if (c.night) Say.TUCKED else Say.SLEEPING); hint = if (c.night && home.first("lamp")) R.string.hint_lamp else null }
                 is Cue.NotTired -> if (home.first("nottired")) hint = R.string.hint_not_tired
                 is Cue.Lamp -> { purr.tap(); voice.noise(Noise.KICK); if (hint == R.string.hint_lamp) hint = null }
-                is Cue.Dark -> { say(Say.DARK); voice.noise(Noise.HUM) }
+                is Cue.Dark -> { if (!tomorrow()) say(Say.DARK); voice.noise(Noise.HUM) }
                 is Cue.Toppled -> voice.noise(Noise.KNOCK)
                 is Cue.Watered -> { voice.noise(Noise.POP); voice.feel(Feeling.PLEASED) }
                 is Cue.Taken -> { hint = null; purr.tap(); voice.noise(Noise.CHIME); say(Say.TAKEN) }
@@ -295,6 +308,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
 
     LaunchedEffect(Unit) { doing = room; voice.songs = 1 + (home.ask { life.path.shown[Talent.SONG.ordinal].toInt() } ?: 0) }
     LaunchedEffect(news) { if (news != null) { delay(9000); news = null } }
+    LaunchedEffect(page) { page?.let { (_, ask) -> delay(if (ask) 40_000 else 9000); page = null } }
     // Une phrase reste le temps de la lire, puis s'efface.
     LaunchedEffect(saidAt) { said?.let { delay(2600L + it.text.length * 55L); said = null } }
     LaunchedEffect(mine) { if (mine != null) { delay(7000); mine = null } }
@@ -325,7 +339,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         scope.launch {
             withContext(Dispatchers.IO) { Updates.tidy(context); Updates.check(home) }
             delay(3000)
-            while (panel != Panel.NONE || lesson != null || care) delay(1000)
+            while (panel != Panel.NONE || lesson != null || care || page != null) delay(1000)
             home.latest?.let { if (home.updates && !home.postponed(it)) offer = it }
         }
     }
@@ -391,7 +405,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
             Meaning.SAD -> { act(Clip.CUDDLE); say(Say.COMFORT) }
             Meaning.HAPPY -> { feel(Feeling.DELIGHT); say(Say.JOY) }
             Meaning.HELLO -> { act(Clip.WAVE); say(Say.HELLO) }
-            Meaning.BYE -> { act(Clip.WAVE); say(Say.BYE) }
+            Meaning.BYE -> { act(Clip.WAVE); if (!tomorrow()) say(Say.BYE) }
             Meaning.NIGHT -> { act(Clip.YAWN); say(Say.GOODNIGHT) }
             Meaning.HOW -> { act(Clip.NOD); say(Say.HOW) }
             Meaning.NAME -> { feel(Feeling.PLEASED); say(Say.NAME) }
@@ -437,6 +451,11 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                 }
                 Spacer(Modifier.width(10.dp))
                 RoundIcon(R.drawable.ic_book, stringResource(R.string.book)) { go(Screen.BOOK) }
+            }
+            if (panel == Panel.NONE && news == null) page?.let { (text, ask) ->
+                // La consigne se touche aussi : TalkBack, ou un doigt qui rate l'objet.
+                Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter).padding(top = 78.dp, start = 24.dp, end = 24.dp).clip(RoundedCornerShape(24.dp)).background(if (ask) Sun else Mint)
+                    .then(if (ask) Modifier.clickable(role = Role.Button) { page = null; loop?.post { room.unfold() } } else Modifier).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp))
             }
             if (panel == Panel.NONE) news?.let { Text(stringResource(R.string.news, it), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter).padding(top = 78.dp, start = 24.dp, end = 24.dp).clip(RoundedCornerShape(24.dp)).background(Sun).clickable(role = Role.Button) { go(Screen.PATH) }.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp)) }
             if (lesson != null) SaluteGuide(stringResource(guide), strokes, Modifier.align(Alignment.BottomCenter)) { teach(false) }

@@ -211,4 +211,12 @@
     <string name="update_failed">It didn’t work. Is the phone online?</string>
     <string name="update_again">Try again</string>
     <string name="update_page">Open the page on GitHub</string>
+    <string name="tales">Your stories</string>
+    <string name="tales_none">None yet. Keep playing together: it will soon find something.</string>
+    <string name="tales_next">More another day. It will wait for you.</string>
+    <string name="callers">Your visitors</string>
+    <string name="callers_about">They drop by when they like, each at its own time of day.</string>
+    <string name="callers_unknown">Not seen yet</string>
+    <string name="caller_first">First visit: %1$s!</string>
+    <string name="caller_again">Just passing by: %1$s</string>
 </resources>

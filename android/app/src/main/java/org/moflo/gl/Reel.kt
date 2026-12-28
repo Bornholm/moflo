@@ -56,7 +56,7 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
     private var now: Souvenir? = null
     private var friend: Card? = null
     /** Un objet posé près de lui. */
-    private var gift: Gift? = null
+    private var gift: Int? = null
     private var night = 0f
     /** Il vient de grandir : le corps d'après, prêt à prendre la place. */
     private var grown: Gl.Body? = null
@@ -116,7 +116,7 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
             Event.TRICK -> { val t = Trick.valueOf(s.arg); at(.6) { a.play(Clip.of(t)) }; at(1.0 + Clip.of(t).seconds) { many(Puff.STAR, 8); a.play(Clip.of(t)); a.play(Clip.JUMP) } }
             Event.GIFT -> {
                 a.reach = 2.6; a.place(-2.6, .2); a.goTo(-.15, .1, 1.7); a.facing = .4
-                at(2.6) { gift = Gift.valueOf(s.arg); a.play(Clip.NOD); tell(Cue.Heard(Noise.POP)) }
+                at(2.6) { gift = Decor.cell(Gift.valueOf(s.arg)); a.play(Clip.NOD); tell(Cue.Heard(Noise.POP)) }
                 at(4.4) { many(Puff.STAR, 6); a.play(Clip.JUMP) }
             }
             Event.STAGE, Event.BLOOM -> { at(.8) { a.play(Clip.SPIN) }; at(1.5) { grown?.let { g -> bodies[0].free(); bodies = listOf(g); grown = null }; many(Puff.STAR, 10); tell(Cue.Heard(Noise.CHIME)) }; at(3.0) { a.play(Clip.JUMP); a.play(Clip.LAUGH) } }
@@ -126,6 +126,8 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
                 at(.5) { a.play(Clip.WAVE) }; at(1.4) { actors.getOrNull(1)?.play(Clip.WAVE) }
                 at(3.4) { for (o in actors) { o.play(Clip.JUMP); o.play(Clip.LAUGH) }; many(Puff.HEART, 3) }
             }
+            Event.ENDING -> { at(.4) { gift = Decor.cell(Tale.valueOf(s.arg)); many(Puff.STAR, 10); a.play(Clip.JUMP); a.play(Clip.LAUGH) } }
+            Event.CALL -> { at(.4) { gift = Decor.cell(Caller.valueOf(s.arg)); a.play(Clip.STARTLE); a.play(Clip.TILT); a.play(Clip.WAVE) } }
             Event.DRAWING -> { at(.3) { a.play(Clip.SCRIBBLE) }; at(3.6) { a.play(Clip.JUMP); many(Puff.STAR, 5) } }
             Event.DEAR -> { at(.5) { a.play(Clip.CUDDLE); many(Puff.HEART, 5) } }
             else -> { at(.5) { a.play(Clip.TILT); a.play(Clip.JUMP); many(Puff.HEART, 3) } }
@@ -149,7 +151,7 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
         gift?.let {
             val x = frame.x(actors[0].pose.x + .72); val y = frame.ground(.0)
             gl.shadow(x, y, frame.unit * .6f, .35f)
-            gl.sprite(Decor.cell(it), x, y - frame.unit * (.28f + .05f * kotlin.math.abs(sin(time * 3)).toFloat()), frame.unit * .62f)
+            gl.sprite(it, x, y - frame.unit * (.28f + .05f * kotlin.math.abs(sin(time * 3)).toFloat()), frame.unit * .62f)
         }
         if (actors.firstOrNull()?.asleep == true && (time % 2.4) < dt) { val (x, y) = over(actors[0], bodies[0]); puff(Puff.SLEEP, x + frame.unit * .4f, y) }
         bits(gl, dt)

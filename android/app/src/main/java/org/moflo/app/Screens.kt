@@ -189,6 +189,28 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
             }
             }
             Tab.THINGS -> {
+            Section(R.string.tales) {
+                val saga = v.life.saga
+                val begun = Tale.entries.filter { saga.reached(it) > 0 }
+                if (begun.isEmpty()) Text(stringResource(R.string.tales_none), style = MaterialTheme.typography.bodyMedium)
+                for (t in begun) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val at = Chapter(t, saga.reached(t))
+                    TaleIcon(if (at.last) org.moflo.gl.Decor.cell(t) else org.moflo.gl.Decor.cell(at), 48.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(speech.name(t), style = MaterialTheme.typography.labelLarge)
+                        Text(speech.outcome(at), style = MaterialTheme.typography.bodyMedium)
+                        if (!at.last) Text(stringResource(R.string.tales_next), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            Section(R.string.callers) {
+                Text(stringResource(R.string.callers_about), style = MaterialTheme.typography.bodyMedium)
+                Tags { for (c in Caller.entries) Column(Modifier.width(88.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val n = v.life.saga.seen[c.ordinal].toInt()
+                    TaleIcon(org.moflo.gl.Decor.cell(c), 52.dp, veiled = n == 0)
+                    Text(if (n == 0) stringResource(R.string.callers_unknown) else speech.name(c) + if (n > 1) " ×$n" else "", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                } }
+            }
             Section(R.string.treasures) {
                 val found = v.life.found
                 if (found.isEmpty()) Text(stringResource(R.string.treasures_none), style = MaterialTheme.typography.bodyMedium)

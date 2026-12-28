@@ -5,10 +5,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import org.moflo.core.Caller
+import org.moflo.core.Chapter
 import org.moflo.core.Drawing
 import org.moflo.core.Food
 import org.moflo.core.Gift
 import org.moflo.core.Puff
+import org.moflo.core.Tale
 import org.moflo.core.Topic
 import org.moflo.core.Trace
 import kotlin.math.PI
@@ -92,7 +95,7 @@ object Decor {
 
     private fun canvas(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).let { it to Pen(Canvas(it)) }
 
-    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList(), lamp: Boolean = false, leaves: Int = 0, bloom: Int = 0, bed: Boolean = true): Bitmap {
+    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList(), lamp: Boolean = false, leaves: Int = 0, bloom: Int = 0, bed: Boolean = true, hut: Int = 0, bottle: Int = 0): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
         val l = Light(hour, lamp)
         val rug = f.unit / 111f
@@ -155,10 +158,14 @@ object Decor {
             thing(d, t, l::shade)
             d.c.restore()
         }
+        if (hut > 0) hut(d, x(192f), y(436f), 1.16f * u, hut, l::shade)
+        if (bottle >= Tale.CHAPTERS) compass(d, x(170f), y(328f), .76f * u, l::shade)
         plant(d, x(312f), y(552f), 72 * u, leaves, l::shade)
         val gy = f.ground(.32)
         d.disc(cx, gy + 6 * rug, 172 * rug, l.rug, 50 * rug); d.disc(cx, gy + 4 * rug, 138 * rug, l.rugIn, 37 * rug)
         if (bloom >= 2) for (i in 0 until 14) { val a = i * 2 * PI / 14; d.disc(cx + (cos(a) * 155).toFloat() * rug, gy + 5 * rug + (sin(a) * 43).toFloat() * rug, 7 * rug, l.shade(if (i % 2 == 0) CORAL else CREAM), 4 * rug) }
+        // La croix de la carte, tant qu'on n'a pas creusé.
+        if (bottle == Tale.CHAPTERS - 1) { val (px, py, r) = cross(f); d.line(l.shade(CORAL), r * .34f, px - r, py - r * .42f, px + r, py + r * .42f); d.line(l.shade(CORAL), r * .34f, px - r, py + r * .42f, px + r, py - r * .42f) }
         // Son lit : un panier moelleux, posé devant le mur.
         if (!bed) return bmp
         val bx = f.x(BED_X); val by = f.ground(BED_DEPTH)
@@ -179,6 +186,48 @@ object Decor {
         if (leaves >= 4) { for (i in 0 until 6) { val a = i * PI / 3; d.disc(50f + (cos(a) * 15).toFloat(), -12f + (sin(a) * 15).toFloat(), 10f, s(if (i % 2 == 0) 0xFF9FAE else 0xFFB9C4)) }; d.disc(50f, -12f, 9f, s(SUN)) }
         d.c.restore()
     }
+
+    /** La cabane, à mesure qu'elle se construit, dans un carré de 100. */
+    private fun hut(d: Pen, x: Float, y: Float, k: Float, level: Int, s: (Int) -> Int) {
+        d.c.save(); d.c.translate(x, y); d.c.scale(k, k)
+        val wood = s(0xC98A4B); val pale = s(0xE8B777); val dark = s(0x8A5A44)
+        if (level >= 2) {
+            d.box(14f, 38f, 86f, 94f, pale); for (i in 0..3) d.line(wood, 2f, 14f, 48f + i * 12, 86f, 48f + i * 12)
+            d.box(11f, 34f, 20f, 94f, wood, 2f); d.box(80f, 34f, 89f, 94f, wood, 2f)
+            d.disc(50f, 68f, 18f, s(0x4A3040)); d.box(32f, 68f, 68f, 94f, s(0x4A3040))
+        }
+        if (level >= 3) { d.poly(s(CORAL), 2f, 42f, 50f, 8f, 98f, 42f); d.poly(s(0xE8576B), 50f, 8f, 98f, 42f, 60f, 42f); d.line(dark, 4f, 2f, 42f, 50f, 8f, 98f, 42f) }
+        if (level >= 4) { d.line(dark, 3.5f, 50f, 9f, 50f, -16f); d.poly(s(SUN), 51f, -16f, 76f, -9f, 51f, -1f); d.poly(s(CREAM), 50f, 18f, 53.5f, 25f, 61f, 26f, 55.5f, 31f, 57f, 38f, 50f, 34.5f, 43f, 38f, 44.5f, 31f, 39f, 26f, 46.5f, 25f) }
+        d.box(6f, 92f, 94f, 100f, wood, 2f); d.line(dark, 2f, 34f, 92f, 34f, 100f); d.line(dark, 2f, 66f, 92f, 66f, 100f)
+        d.c.restore()
+    }
+    /** Le bas de sa porte : où toucher la cabane. */
+    fun hut(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f + 55 * u, base - 46 * u, 46 * u) }
+
+    /** La carte recollée, au mur, et la boussole pendue dessous : son aiguille est un cœur, tournée vers toi. */
+    private fun compass(d: Pen, x: Float, y: Float, k: Float, s: (Int) -> Int) {
+        d.c.save(); d.c.translate(x, y); d.c.scale(k, k)
+        d.poly(s(0xFFE3A1), 0f, 2f, 28f, 0f, 56f, 4f, 90f, 0f, 88f, 58f, 58f, 62f, 30f, 57f, 2f, 61f); d.line(s(0xE5B53F), 2f, 45f, 4f, 43f, 26f, 47f, 38f, 44f, 60f)
+        for ((a, b) in listOf(12f to 44f, 22f to 36f, 33f to 38f, 52f to 28f, 62f to 26f)) d.disc(a, b, 2.6f, s(INK)); d.line(s(CORAL), 4f, 68f, 14f, 80f, 26f); d.line(s(CORAL), 4f, 68f, 26f, 80f, 14f)
+        d.line(s(CREAM), 2f, 45f, 60f, 45f, 74f); d.disc(45f, 92f, 20f, s(0xE5B53F)); d.disc(45f, 92f, 15.5f, s(CREAM))
+        d.poly(s(CORAL), 45f, 104f, 38f, 94f, 40f, 88f, 45f, 91f, 50f, 88f, 52f, 94f); d.disc(45f, 83f, 2.2f, s(INK))
+        d.c.restore()
+    }
+
+    // ---- Où se passent les histoires et les visites, en pixels : milieu et rayon ----
+
+    /** Sous le rebord de la fenêtre. */
+    fun cocoon(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f + 42 * u, base - 252 * u, 29 * u) }
+    fun bottle(f: Frame) = Triple(f.x(BOTTLE_X), f.ground(BOTTLE_DEPTH) - f.unit * .27f, f.unit * .33f)
+    const val BOTTLE_X = 1.28
+    const val BOTTLE_DEPTH = .45
+    fun cross(f: Frame) = Triple(f.x(CROSS_X), f.ground(.03), f.unit * .2f)
+    const val CROSS_X = -1.1
+    /** Le rebord de la fenêtre : ses deux bouts et son dessus. */
+    fun sill(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f + 8 * u, f.w / 2f + 160 * u, base - 290 * u) }
+    /** Le ciel par la fenêtre : milieu en haut, et demi-largeur. */
+    fun sky(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f + 83 * u, base - 352 * u, 50 * u) }
+
     /** Où toucher la plante. */
     fun pot(f: Frame): Triple<Float, Float, Float> { val (u, base) = furniture(f); return Triple(f.w / 2f + 153 * u, base - 30 * u, 44 * u) }
 
@@ -311,6 +360,67 @@ object Decor {
         listOf(CORAL to 0xE8576B, SUN to 0xE5B53F, MINT to 0x6CC3B0).forEachIndexed { i, (a, b) -> at(BLOCK + i) { val d = Pen(c); d.poly(a, 8f, 26f, 66f, 26f, 66f, 94f, 8f, 94f); d.poly(b, 66f, 26f, 90f, 10f, 90f, 76f, 66f, 94f); d.poly(blend(a, 0xFFFFFF, .4), 8f, 26f, 32f, 10f, 90f, 10f, 66f, 26f); when (i) { 0 -> d.disc(37f, 60f, 13f, CREAM); 1 -> d.poly(CREAM, 37f, 44f, 53f, 74f, 21f, 74f); else -> d.box(25f, 48f, 49f, 72f, CREAM) } } }
         for (t in Topic.entries) at(cell(t)) { thing(Pen(c), t) { it } }
         return bmp
+    }
+
+    // ---- La planche des histoires et des visiteurs, 4 colonnes de 4 ----
+
+    const val TALES = 100
+    const val TALE_GRID = 4
+    const val COCOON = TALES
+    const val BUTTERFLY = TALES + 1
+    /** Le même, ailes jointes. */
+    const val FOLDED = TALES + 2
+    const val BOTTLE = TALES + 3
+    const val SCRAP = TALES + 4
+    const val PLANK = TALES + 5
+    const val FLAG = TALES + 6
+    const val CHEST = TALES + 7
+    /** L'escargot rentré, le hérisson en boule. */
+    const val SHELL = TALES + 14
+    const val CURLED = TALES + 15
+    fun cell(c: Caller) = TALES + 8 + c.ordinal
+    val GLOW = cell(Caller.FIREFLY)
+    /** L'objet d'un chapitre. */
+    fun cell(c: Chapter) = when (c.tale) { Tale.COCOON -> if (c.last) BUTTERFLY else COCOON; Tale.BOTTLE -> when (c.number) { 1 -> BOTTLE; 4 -> CHEST; else -> SCRAP }; Tale.CABIN -> if (c.last) FLAG else PLANK }
+    fun cell(t: Tale) = when (t) { Tale.COCOON -> BUTTERFLY; Tale.BOTTLE -> CHEST; Tale.CABIN -> FLAG }
+
+    fun tales(size: Int): Bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val s = size / TALE_GRID.toFloat()
+        // Une petite marge : de loin, les vignettes voisines ne débordent pas.
+        for (i in 0 until TALE_GRID * TALE_GRID) { c.save(); c.translate(i % TALE_GRID * s, i / TALE_GRID * s); c.scale(s / 100, s / 100); c.translate(3f, 3f); c.scale(.94f, .94f); tale(c, TALES + i); c.restore() }
+    }
+
+    /** Une vignette, dans un carré de 100. Les animaux regardent à gauche. Sert aussi au carnet. */
+    fun tale(c: Canvas, cell: Int) {
+        val d = Pen(c); val ink = INK
+        fun eye(x: Float, y: Float, r: Float = 4f) { d.disc(x, y, r, ink); d.disc(x - r * .3f, y - r * .35f, r * .35f, 0xFFFFFF) }
+        when (cell) {
+            COCOON -> { d.line(0x8A5A44, 4f, 50f, 0f, 50f, 16f); d.poly(0xBFD98A, 50f, 10f, 70f, 28f, 76f, 54f, 66f, 82f, 50f, 98f, 34f, 82f, 24f, 54f, 30f, 28f); d.poly(0x9CBF68, 50f, 10f, 70f, 28f, 76f, 54f, 66f, 82f, 50f, 98f, 56f, 54f); d.line(0x86A855, 3f, 30f, 32f, 54f, 40f, 72f, 34f); d.line(0x86A855, 3f, 26f, 52f, 56f, 60f, 75f, 54f); d.line(0x86A855, 3f, 32f, 76f, 54f, 80f, 68f, 74f); d.disc(39f, 44f, 3f, SUN); d.disc(42f, 68f, 3f, SUN) }
+            BUTTERFLY -> { for (k in listOf(-1, 1)) { val p = { x: Float -> 50 + k * x }; d.poly(0xFF9D4D, p(3f), 48f, p(18f), 14f, p(42f), 8f, p(48f), 30f, p(32f), 52f); d.poly(CORAL, p(3f), 52f, p(32f), 54f, p(38f), 74f, p(24f), 90f, p(8f), 74f); d.disc(p(33f), 27f, 7f, SUN); d.disc(p(24f), 70f, 5.5f, CREAM); d.line(ink, 2.6f, p(1f), 30f, p(12f), 12f) }; d.line(ink, 8f, 50f, 32f, 50f, 78f); d.disc(50f, 30f, 6.5f, ink) }
+            FOLDED -> { d.poly(0xE8792F, 48f, 74f, 50f, 34f, 70f, 6f, 90f, 12f, 84f, 44f); d.poly(CORAL, 48f, 76f, 84f, 48f, 88f, 68f, 70f, 84f); d.disc(74f, 28f, 7f, SUN); d.disc(72f, 66f, 5f, CREAM); d.line(ink, 8f, 24f, 72f, 66f, 86f); d.disc(22f, 70f, 7f, ink); d.line(ink, 2.6f, 20f, 66f, 10f, 48f); d.line(ink, 2.6f, 23f, 66f, 22f, 46f) }
+            BOTTLE -> { d.poly(0x6CC3B0, 40f, 26f, 60f, 26f, 62f, 40f, 78f, 54f, 78f, 98f, 22f, 98f, 22f, 54f, 38f, 40f); d.poly(MINT, 40f, 26f, 48f, 26f, 48f, 42f, 36f, 56f, 36f, 98f, 22f, 98f, 22f, 54f, 38f, 40f); d.poly(0xFFE3A1, 38f, 88f, 62f, 60f, 70f, 68f, 46f, 94f); d.line(CORAL, 4f, 47f, 71f, 59f, 81f); d.box(41f, 8f, 59f, 27f, 0xC98A4B, 3f); d.box(37f, 24f, 63f, 31f, 0x3E9C8E, 3f); d.line(0xFFFFFF, 4f, 28f, 60f, 28f, 82f) }
+            SCRAP -> { d.poly(0xFFE3A1, 14f, 14f, 88f, 8f, 90f, 88f, 20f, 94f, 32f, 74f, 18f, 56f, 32f, 38f); d.poly(0xF4CF7F, 70f, 90f, 90f, 66f, 90f, 88f); for ((x, y) in listOf(36f to 66f, 44f to 56f, 54f to 52f)) d.disc(x, y, 3.6f, ink); d.line(CORAL, 7f, 62f, 28f, 78f, 44f); d.line(CORAL, 7f, 78f, 28f, 62f, 44f) }
+            PLANK -> { d.poly(0xE8B777, 4f, 66f, 82f, 22f, 94f, 36f, 16f, 82f); d.poly(0xC98A4B, 16f, 82f, 94f, 36f, 94f, 46f, 16f, 93f); d.poly(0xA86E3A, 4f, 66f, 16f, 82f, 16f, 93f, 4f, 77f); d.line(0xC98A4B, 2.6f, 22f, 66f, 60f, 45f); d.disc(24f, 71f, 2.8f, 0x7E89AD); d.disc(80f, 38f, 2.8f, 0x7E89AD) }
+            FLAG -> { d.line(0x8A5A44, 7f, 24f, 96f, 24f, 8f); d.poly(SUN, 27f, 10f, 90f, 28f, 27f, 52f); d.poly(0xE5B53F, 27f, 34f, 90f, 28f, 27f, 52f); d.disc(24f, 7f, 6f, CORAL) }
+            CHEST -> { d.box(10f, 48f, 90f, 94f, 0xC98A4B, 4f); d.poly(0xE8B777, 10f, 40f, 18f, 12f, 82f, 12f, 90f, 40f); d.poly(0x4A3040, 12f, 40f, 88f, 40f, 88f, 54f, 12f, 54f); d.disc(50f, 44f, 17f, 0xE5B53F); d.disc(50f, 44f, 12.5f, CREAM); d.poly(CORAL, 50f, 54f, 43f, 45f, 46f, 39f, 50f, 42f, 54f, 39f, 57f, 45f); d.box(10f, 54f, 90f, 94f, 0xC98A4B, 3f); d.box(20f, 54f, 29f, 94f, 0xE5B53F); d.box(71f, 54f, 80f, 94f, 0xE5B53F); d.box(43f, 60f, 57f, 76f, SUN, 3f) }
+            cell(Caller.SNAIL), SHELL -> {
+                val out = cell != SHELL
+                if (out) { d.poly(0xE8C9A0, 96f, 95f, 80f, 82f, 34f, 80f, 26f, 50f, 12f, 48f, 6f, 62f, 12f, 84f, 20f, 95f); d.line(0xD3AC7D, 4f, 14f, 50f, 8f, 30f); d.line(0xD3AC7D, 4f, 22f, 50f, 24f, 30f); eye(8f, 28f, 4.5f); eye(24f, 28f, 4.5f); d.line(ink, 2.4f, 9f, 66f, 13f, 69f, 18f, 67f) }
+                val y = if (out) 56f else 64f; d.disc(58f, y, 31f, 0xE8576B); d.disc(56f, y - 2, 27f, CORAL); d.disc(58f, y + 1, 19f, 0xE8576B); d.disc(57f, y, 14f, 0xFF9D8C); d.disc(59f, y + 1, 6f, 0xE8576B)
+            }
+            cell(Caller.LADYBUG) -> { for (x in listOf(38f, 54f, 70f)) d.line(ink, 5f, x, 74f, x - 5, 90f); d.disc(24f, 60f, 16f, ink); d.line(ink, 3f, 18f, 48f, 8f, 32f); d.line(ink, 3f, 26f, 46f, 26f, 28f); d.c.save(); d.c.clipRect(0f, 0f, 100f, 80f); d.disc(58f, 66f, 36f, 0xE8413F, 40f); d.disc(52f, 58f, 24f, 0xFF5A50, 26f); d.c.restore(); d.line(ink, 3f, 48f, 27f, 62f, 78f); for ((x, y) in listOf(42f to 50f, 44f to 70f, 70f to 44f, 78f to 66f)) d.disc(x, y, 6f, ink); d.disc(18f, 57f, 5f, 0xFFFFFF); d.disc(16.5f, 57f, 2.6f, ink) }
+            cell(Caller.BIRD) -> { d.poly(0x7A5C48, 70f, 52f, 98f, 40f, 98f, 52f, 76f, 70f); d.disc(50f, 58f, 32f, 0x9A7657, 30f); d.disc(32f, 36f, 23f, 0x9A7657); d.poly(0xFF7A3D, 12f, 42f, 30f, 30f, 44f, 44f, 48f, 70f, 34f, 84f, 20f, 70f); d.poly(CREAM, 32f, 84f, 48f, 68f, 62f, 84f, 50f, 88f); d.poly(0x7A5C48, 50f, 44f, 76f, 52f, 72f, 72f, 54f, 68f); d.poly(SUN, 14f, 34f, -2f, 40f, 14f, 44f); eye(27f, 31f, 4.6f); d.line(0x5B3524, 3.4f, 46f, 86f, 44f, 98f); d.line(0x5B3524, 3.4f, 58f, 85f, 58f, 98f) }
+            cell(Caller.HEDGEHOG), CURLED -> {
+                val ball = cell == CURLED; val cx = if (ball) 50f else 58f; val cy = if (ball) 60f else 58f; val r = if (ball) 36f else 34f
+                if (!ball) { d.poly(0xF0D2AC, 2f, 72f, 28f, 46f, 52f, 56f, 48f, 88f, 20f, 86f); for (x in listOf(32f, 50f, 68f, 80f)) d.disc(x, 91f, 7f, 0xD9B287, 5f) }
+                val n = 13; val from = if (ball) .0 else -.72 * PI; val span = if (ball) 2 * PI else 1.2 * PI
+                for (i in 0 until if (ball) n * 2 else n) { val a = from + span * i / (if (ball) n * 2 else n); val w = .17; val x = { b: Double, k: Float -> cx + (cos(b) * r * k).toFloat() }; val y = { b: Double, k: Float -> cy + (sin(b) * r * k).toFloat() }; d.poly(0x6B4A3A, x(a - w, .9f), y(a - w, .9f), x(a, 1.24f), y(a, 1.24f), x(a + w, .9f), y(a + w, .9f)) }
+                d.disc(cx, cy, r, 0x8A6350, r * .9f); for ((x, y) in listOf(-14f to -14f, 2f to -20f, 16f to -8f, -4f to -2f, 12f to 8f, -12f to 12f)) d.line(0x6B4A3A, 3f, cx + x, cy + y, cx + x + 7, cy + y - 7)
+                if (!ball) { d.disc(3f, 71f, 5f, ink); eye(24f, 64f, 4.4f); d.disc(42f, 54f, 6.5f, 0xD9B287) }
+            }
+            cell(Caller.FIREFLY) -> c.drawCircle(50f, 50f, 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = android.graphics.RadialGradient(50f, 50f, 48f, intArrayOf(0xFFFFFBD6.toInt(), 0xE6FFE36B.toInt(), 0x50FFD166, 0x00FFD166), floatArrayOf(0f, .16f, .42f, 1f), android.graphics.Shader.TileMode.CLAMP) })
+            cell(Caller.STAR) -> { d.poly(blend(0xFFF1C9, 0x6478E0, .25), 44f, 38f, 98f, 2f, 60f, 58f); d.p.color = solid(0xFFE27A); c.drawPath(Path().apply { for (i in 0 until 10) { val w = -PI / 2 + .3 + i * PI / 5; val r = if (i % 2 == 1) 15 else 33; val x = 36 + cos(w) * r; val y = 62 + sin(w) * r; if (i == 0) moveTo(x.toFloat(), y.toFloat()) else lineTo(x.toFloat(), y.toFloat()) }; close() }, d.p) }
+        }
     }
 
     /** Un cadeau, dans un carré de 100, posé sur sa base. */

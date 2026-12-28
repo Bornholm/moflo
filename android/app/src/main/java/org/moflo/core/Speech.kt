@@ -49,6 +49,24 @@ class Speech(private val lang: Lang) {
         return Line(open[(random * open.size).toInt().coerceIn(0, open.size - 1)] + " " + f.text(lang))
     }
 
+    private fun aged(life: Life, text: String, random: Double): Line {
+        if (life.stage == Stage.BABY) return Line(babble(life.sheet, Say.GIFT, random))
+        val (kid, grown) = text.split("//").map { it.trim() }
+        return Line(if (life.stage == Stage.KID) kid else grown)
+    }
+    private fun row(c: Chapter) = chapters.getValue(lang)[c.tale.ordinal * Tale.CHAPTERS + c.number - 1].split('|').map { it.trim() }
+
+    /** Un chapitre : ce qu'il en dit, ce qu'il faut faire, ce qui se passe, et ce qu'il espère pour demain. */
+    fun opens(c: Chapter, life: Life, random: Double = Math.random()) = aged(life, row(c)[0], random)
+    fun prompt(c: Chapter) = row(c)[1]
+    fun outcome(c: Chapter) = row(c)[2]
+    fun after(c: Chapter, life: Life, random: Double = Math.random()) = aged(life, row(c)[3], random)
+    fun name(t: Tale) = tales.getValue(lang)[t.ordinal]
+
+    /** Un visiteur : son nom, ce qu'il en pense. */
+    fun name(c: Caller) = callers.getValue(lang)[c.ordinal]
+    fun about(c: Caller, life: Life, random: Double = Math.random()) = aged(life, remarks.getValue(lang)[c.ordinal], random)
+
     /** Un tic de langage selon le caractère. */
     private fun habit(t: String, temper: String) = when (lang) {
         Lang.FR -> when (temper) { "taquin" -> "$t Hihi."; "rêveur" -> "Hmm… $t"; "gourmand" -> "$t Miam."; "timide" -> "Euh… $t"; "curieux" -> "Oh ! $t"; else -> "Pff. $t" }
@@ -129,6 +147,9 @@ class Speech(private val lang: Lang) {
                 "1" -> t("A planté une graine.", "Planted a seed.", "Plantó una semilla."); "2" -> t("Sa plante a ses premières feuilles.", "The plant has its first leaves.", "A la planta le salieron las primeras hojas.")
                 "3" -> t("Sa plante a un bouton. Il ne la quitte plus.", "The plant has a bud. Big news.", "La planta tiene un capullo. Gran noticia."); else -> t("Sa plante a fleuri !", "The plant is in bloom!", "¡La planta floreció!")
             }
+            Event.TALE -> m.arg.split(':').let { (a, b) -> outcome(Chapter(Tale.valueOf(a), b.toInt())) }
+            Event.ENDING -> outcome(Chapter(Tale.valueOf(m.arg), Tale.CHAPTERS))
+            Event.CALL -> passed.getValue(lang)[Caller.valueOf(m.arg).ordinal]
             Event.SOLO -> t("A fait un dessin en solo.", "Made a drawing all alone.", "Hizo un dibujo por su cuenta.")
             Event.TUCKED -> t("S’est fait border par toi.", "Got tucked in by you.", "Se durmió bien arropado, gracias a ti.")
             Event.DREAM -> dreamt(m.arg).let { (a, b) -> t("A rêvé. Il y avait $a, et $b.", "Had a dream with $a and $b in it.", "Tuvo un sueño. Estaban $a y $b.") }
@@ -163,6 +184,74 @@ class Speech(private val lang: Lang) {
             Lang.FR to row("un caillou|une feuille|une plume|un coquillage|un bouton|un gland|une clé|une bille|une chaussette|un ressort"),
             Lang.EN to row("a pebble|a leaf|a feather|a shell|a button|an acorn|a key|a marble|a sock|a spring"),
             Lang.ES to row("una piedrita|una hoja|una pluma|una concha|un botón|una bellota|una llave|una canica|un calcetín|un resorte"),
+        )
+        val tales = mapOf(Lang.FR to row("Le cocon|La bouteille|La cabane"), Lang.EN to row("The cocoon|The bottle|The hut"), Lang.ES to row("El capullo|La botella|La cabaña"))
+        val callers = mapOf(
+            Lang.FR to row("un escargot|une coccinelle|un rouge-gorge|un hérisson|des lucioles|une étoile filante"),
+            Lang.EN to row("a snail|a ladybug|a robin|a hedgehog|fireflies|a shooting star"),
+            Lang.ES to row("un caracol|una catarina|un petirrojo|un erizo|luciérnagas|una estrella fugaz"),
+        )
+        val passed = mapOf(
+            Lang.FR to row("Un escargot a traversé le rebord de la fenêtre.|Une coccinelle s’est posée sur sa tête.|Un rouge-gorge est venu chanter à la fenêtre.|Un hérisson a traversé la chambre.|Des lucioles sont entrées dans la chambre.|Une étoile filante est passée. Il a fait un vœu."),
+            Lang.EN to row("A snail crossed the windowsill.|A ladybug landed on its head.|A robin came to sing at the window.|A hedgehog walked through the room.|Fireflies came into the room.|A shooting star went by. It made a wish."),
+            Lang.ES to row("Un caracol cruzó el borde de la ventana.|Una catarina se posó en su cabeza.|Un petirrojo vino a cantar a la ventana.|Un erizo cruzó el cuarto.|Entraron luciérnagas al cuarto.|Pasó una estrella fugaz. Pidió un deseo."),
+        )
+        val remarks = mapOf(
+            Lang.FR to row("Lent ! // Il est parti hier, je crois.|Sur moi ! // Ne bouge plus. Elle m’a choisi.|Cui cui ! // Il chante faux. J’adore.|Ça pique ! // On dirait une brosse avec des pieds.|Lumières ! // Des étoiles qui se sont perdues.|Un vœu ! // Vite, un vœu ! Moi, c’est fait."),
+            Lang.EN to row("Slow! // It left yesterday, I think.|On me! // Don’t move. It picked me.|Tweet tweet! // It sings off-key. I love it.|Prickly! // Looks like a brush with feet.|Lights! // Some stars got lost.|A wish! // Quick, a wish! I made mine."),
+            Lang.ES to row("¡Lento! // Salió ayer, creo.|¡En mí! // No te muevas. Me eligió a mí.|¡Pío, pío! // Desafina. Me encanta.|¡Pica! // Parece un cepillo con patas.|¡Luces! // Unas estrellas que se perdieron.|¡Un deseo! // ¡Rápido, un deseo! Yo ya pedí el mío."),
+        )
+        // « ce qu'il dit | ce qu'il faut faire | ce qui se passe | la suite », quatre lignes par histoire.
+        private fun lines(s: String) = s.trim().lines().map { it.trim() }
+        val chapters = mapOf(
+            Lang.FR to lines(
+                """
+                Oh ! Ça dort ! // J’ai trouvé ça sur une branche. Ça dort, je crois. | Il a rapporté un cocon. Touche-le pour l’accrocher. | Un cocon est accroché sous la fenêtre. | Demain, il bouge ? // Demain, on regarde s’il a bougé ?
+                Il bouge ! // Viens voir ! Il a bougé. Je te jure. | Touche le cocon, tout doucement. | Ça remue dans le cocon. | Demain, encore ! // Je vais lui parler tout bas. On regarde encore demain ?
+                Il brille ! // Il y a de la lumière dedans. C’est normal, tu crois ? | Le cocon brille. Touche-le. | Le cocon commence à se fendre. | Demain, il sort ? // Je crois que c’est pour demain. Je ne vais pas dormir. Enfin, si.
+                Vite ! Vite ! // C’est maintenant ! Viens, vite ! | Le cocon s’ouvre. Touche-le. | Un papillon est sorti du cocon. Il habite ici, maintenant. | Il reste ! // Il reste avec nous. Je lui laisse ma place à la fenêtre.
+                Bouteille ! // Une bouteille ! Il y a un papier dedans. | Il a trouvé une bouteille. Touche-la pour la garder. | Une bouteille attend dans un coin. Son bouchon est coincé. | Demain, on ouvre ? // Le bouchon résiste. Demain, on l’ouvre ?
+                Ça s’ouvre ! // Le bouchon a bougé cette nuit. À toi l’honneur. | Touche la bouteille pour l’ouvrir. | Dans la bouteille, il y avait la moitié d’une carte. | L’autre bout ? // Il manque l’autre moitié. Demain, je cherche partout.
+                Trouvé ! // L’autre moitié ! Elle était sous mon lit. | Touche le morceau de carte pour le recoller. | La carte est entière. Une croix est apparue sur le sol. | Demain, on creuse ? // Demain, on creuse. J’ai déjà une patte prête.
+                Là ! Là ! // C’est ici. Vas-y, toi. Moi, je n’ose pas. | Touche la croix sur le sol. | Le trésor : une boussole qui te montre toujours, toi. | C’est toi, là ! // Comme ça, je saurai toujours de quel côté tu es.
+                Des planches ! // J’ai trouvé des planches. J’ai une idée. | Touche la planche pour l’aider. | Le plancher de la cabane est posé. | Demain, les murs ! // Demain, on monte les murs ?
+                Les murs ! // Tiens ça droit. Voilà. Presque droit. | Touche la planche pour monter les murs. | Les murs de la cabane tiennent debout. | Demain, le toit ! // Ça tient ! Demain, on fait le toit ?
+                Le toit ! // Sans toit, c’est juste une clôture. Tu m’aides ? | Touche la planche pour poser le toit. | La cabane a un toit. | Demain, fini ? // Il manque un petit quelque chose. Je trouve ça pour demain.
+                Drapeau ! // Un drapeau ! Maintenant, c’est officiel. | Touche le drapeau pour l’accrocher. | La cabane est finie. Vous l’avez construite à deux. | Chez nous ! // C’est chez nous. Toi, tu peux rentrer un doigt.
+                """,
+            ),
+            Lang.EN to lines(
+                """
+                Oh! It sleeps! // I found this on a branch. I think it’s asleep. | It brought back a cocoon. Tap it to hang it up. | A cocoon is hanging under the window. | Will it move? // Shall we see if it moved, tomorrow?
+                It moved! // Come and see! It moved. I swear. | Tap the cocoon, very gently. | Something is wriggling in the cocoon. | Again tomorrow! // I’ll whisper to it tonight. Shall we look again tomorrow?
+                It glows! // There’s a light inside. Is that normal? | The cocoon is glowing. Tap it. | The cocoon is starting to crack. | Out tomorrow? // I think it’s tomorrow. I won’t sleep a wink. Well, maybe a few.
+                Quick! Quick! // It’s happening! Come quick! | The cocoon is opening. Tap it. | A butterfly came out of the cocoon. It lives here now. | It stays! // It’s staying with us. It can have my spot at the window.
+                A bottle! // A bottle! There’s a paper inside. | It found a bottle. Tap it to keep it. | A bottle is waiting in the corner. The cork is stuck. | Open it tomorrow? // The cork won’t budge. Shall we open it tomorrow?
+                It opens! // The cork moved last night. You do the honors. | Tap the bottle to open it. | Inside the bottle was half of a map. | Other half? // The other half is missing. I’ll look everywhere tomorrow.
+                Found it! // The other half! It was under my bed. | Tap the piece of map to put it back together. | The map is whole. A cross has appeared on the floor. | Dig tomorrow? // Tomorrow, we dig. I have a paw ready.
+                There! There! // This is the place. You go. I don’t dare. | Tap the cross on the floor. | The treasure: a compass that always points to you. | That’s you! // Now I’ll always know which way you are.
+                Planks! // I found some planks. I have an idea. | Tap the plank to help. | The floor of the hut is down. | Walls tomorrow! // Shall we put up the walls tomorrow?
+                The walls! // Hold this straight. There. Almost straight. | Tap the plank to put up the walls. | The walls of the hut are standing. | Roof tomorrow! // It’s holding! Shall we do the roof tomorrow?
+                The roof! // Without a roof, it’s just a fence. Will you help? | Tap the plank to put on the roof. | The hut has a roof. | Done tomorrow? // One little thing is missing. I’ll find it for tomorrow.
+                A flag! // A flag! Now it’s official. | Tap the flag to put it up. | The hut is finished. You built it together. | Our place! // It’s our place. You can fit one finger in.
+                """,
+            ),
+            Lang.ES to lines(
+                """
+                ¡Oh! ¡Duerme! // Encontré esto en una rama. Creo que está dormido. | Trajo un capullo. Tócalo para colgarlo. | Hay un capullo colgado bajo la ventana. | ¿Mañana se mueve? // ¿Mañana vemos si se movió?
+                ¡Se mueve! // ¡Ven a ver! Se movió. Te lo juro. | Toca el capullo, con mucho cuidado. | Algo se mueve dentro del capullo. | ¡Mañana otra vez! // Le voy a hablar bajito. ¿Mañana vemos otra vez?
+                ¡Brilla! // Tiene luz por dentro. ¿Será normal? | El capullo brilla. Tócalo. | El capullo empieza a abrirse. | ¿Mañana sale? // Creo que será mañana. No voy a dormir. Bueno, sí.
+                ¡Rápido! ¡Rápido! // ¡Es ahora! ¡Ven, rápido! | El capullo se abre. Tócalo. | Del capullo salió una mariposa. Ahora vive aquí. | ¡Se queda! // Se queda con nosotros. Le dejo mi lugar en la ventana.
+                ¡Botella! // ¡Una botella! Tiene un papel adentro. | Encontró una botella. Tócala para guardarla. | Una botella espera en un rincón. El corcho está atorado. | ¿Mañana la abrimos? // El corcho no cede. ¿Mañana la abrimos?
+                ¡Se abre! // El corcho se movió anoche. Te toca a ti. | Toca la botella para abrirla. | En la botella estaba la mitad de un mapa. | ¿Y la otra mitad? // Falta la otra mitad. Mañana busco por todos lados.
+                ¡La encontré! // ¡La otra mitad! Estaba debajo de mi cama. | Toca el pedazo de mapa para unirlo. | El mapa está completo. Apareció una cruz en el piso. | ¿Mañana cavamos? // Mañana cavamos. Ya tengo una pata lista.
+                ¡Ahí! ¡Ahí! // Es aquí. Hazlo tú. Yo no me atrevo. | Toca la cruz en el piso. | El tesoro: una brújula que siempre te señala a ti. | ¡Apunta a ti! // Así siempre sabré de qué lado estás.
+                ¡Tablas! // Encontré unas tablas. Tengo una idea. | Toca la tabla para ayudarlo. | El piso de la cabaña está listo. | ¡Mañana, las paredes! // ¿Mañana levantamos las paredes?
+                ¡Las paredes! // Sostén esto derecho. Eso. Casi derecho. | Toca la tabla para levantar las paredes. | Las paredes de la cabaña se sostienen. | ¡Mañana, el techo! // ¡Aguanta! ¿Mañana hacemos el techo?
+                ¡El techo! // Sin techo, es solo una cerca. ¿Me ayudas? | Toca la tabla para poner el techo. | La cabaña ya tiene techo. | ¿Mañana acabamos? // Falta un detallito. Lo busco para mañana.
+                ¡Bandera! // ¡Una bandera! Ahora sí es oficial. | Toca la bandera para ponerla. | La cabaña está terminada. La construyeron entre los dos. | ¡Nuestra casa! // Es nuestra casa. A ti te cabe un dedo.
+                """,
+            ),
         )
         // Des mots qui vont à tout le monde.
         val dears = mapOf(

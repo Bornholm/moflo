@@ -24,7 +24,7 @@ enum class Zone { HEAD, CHEEK, BELLY, BACK }
 enum class Stage { BABY, KID, GROWN }
 
 /** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
-enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR, TALENT, BLOOM, SOLO, TUCKED, DREAM, PLANT }
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR, TALENT, BLOOM, SOLO, TUCKED, DREAM, PLANT, TALE, ENDING, CALL }
 
 /** Ce qui n'arrive qu'une première fois, et qu'on n'oublie pas. */
 enum class First { HAND, NAP, SALUTE }
@@ -120,6 +120,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     var stageSeen = Stage.BABY
 
     val path = Path()
+    val saga = Saga()
     /** Son dernier dessin fait tout seul. */
     var soloAt = bornAt
     /** La dernière fois que tu l'as mis au lit. */
@@ -161,7 +162,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     fun remember(event: Event, arg: String = "", time: Long = at) {
         journal.add(Memory(time, event, arg))
         if (event in KEPT) keep(Souvenir(time, event, arg, age, worn.toSet()))
-        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID || it.event == Event.WAITED || it.event == Event.GIFT || it.event == Event.DREAM || it.event == Event.TUCKED }.coerceAtLeast(0))
+        while (journal.size > 60) journal.removeAt(journal.indexOfFirst { it.event == Event.DID || it.event == Event.WAITED || it.event == Event.GIFT || it.event == Event.DREAM || it.event == Event.TUCKED || it.event == Event.TALE || it.event == Event.CALL }.coerceAtLeast(0))
     }
 
     private fun keep(s: Souvenir) {
@@ -190,6 +191,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("calling", path.calling?.name ?: ""); put("bloom", path.bloom); put("feasts", JSONArray(path.feasts.map(::packed)))
         put("pride", pride); put("plant", plant); put("watered", wateredAt); put("solo", soloAt); put("tucked", tucked); put("dream", dream); put("dreamNight", dreamNight); put("dreamTold", dreamTold)
         put("learnt", JSONArray(learnt)); put("told", JSONArray(told)); put("learntAt", learntAt)
+        put("tale", saga.tale?.name ?: ""); put("chapter", saga.chapter); put("taleAt", saga.at); put("tales", JSONArray(saga.done.map { it.name })); put("callers", named(Caller.entries, saga.seen)); put("callAt", saga.callAt)
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
     }.toString()
@@ -198,7 +200,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         const val LEARNED = 3.0
         /** Arrosages avant chaque pousse, chaque feuille, puis la fleur. */
         val PLANT = listOf(1, 4, 9, 18)
-        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR, Event.TALENT, Event.BLOOM)
+        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR, Event.TALENT, Event.BLOOM, Event.ENDING, Event.CALL)
         fun grown(age: Double) = Growth((age / .8).coerceAtMost(1.0))
 
         private fun packed(s: Souvenir) = JSONArray(listOf(s.at, s.event.name, s.arg, s.age, s.worn.joinToString(" ") { w -> w.name }))
@@ -252,6 +254,8 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 }
                 for ((k, set) in listOf("learnt" to learnt, "told" to told)) o.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) set += a.getString(i) }
                 learntAt = o.optLong("learntAt")
+                saga.tale = of<Tale>(o.optString("tale")); saga.chapter = o.optInt("chapter"); saga.at = o.optLong("taleAt"); saga.callAt = o.optLong("callAt"); read(o.optJSONObject("callers"), Caller.entries, saga.seen)
+                o.optJSONArray("tales")?.let { a -> for (i in 0 until a.length()) of<Tale>(a.getString(i))?.let(saga.done::add) }
                 pride = o.optDouble("pride", .5); plant = o.optInt("plant"); wateredAt = o.optLong("watered")
                 soloAt = o.optLong("solo", at); tucked = o.optLong("tucked"); dream = o.optString("dream"); dreamNight = o.optLong("dreamNight"); dreamTold = o.optBoolean("dreamTold", true)
             }

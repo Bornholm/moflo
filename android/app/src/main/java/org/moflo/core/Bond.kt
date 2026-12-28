@@ -82,7 +82,7 @@ class Lesson {
 }
 
 /** Ce qu'il prend l'initiative de faire ou de demander. */
-enum class Idea { GIFT, BALL, BOWL, GLASS, FIVE, SALUTE, DRAW, DEAR, SHOW, BED, CHAT }
+enum class Idea { GIFT, BALL, BOWL, GLASS, FIVE, SALUTE, DRAW, DEAR, SHOW, BED, CHAT, TALE }
 
 /** Ce qu'il trouve et te rapporte. */
 enum class Gift { PEBBLE, LEAF, FEATHER, SHELL, BUTTON, ACORN, KEY, MARBLE, SOCK, SPRING }

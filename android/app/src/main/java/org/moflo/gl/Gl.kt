@@ -182,13 +182,21 @@ class Gl(private val detail: Int) {
     }
 
     /** Une vignette centrée en (x, y), en pixels. */
-    fun sprite(cell: Int, x: Float, y: Float, size: Float, alpha: Float = 1f, turn: Float = 0f) {
+    fun sprite(cell: Int, x: Float, y: Float, size: Float, alpha: Float = 1f, turn: Float = 0f, flip: Boolean = false) {
+        // Les histoires et les visiteurs ont leur propre planche, peinte seulement si l'un d'eux se montre.
+        if (cell >= Decor.TALES) { if (tales == 0) tales = texture(Decor.tales(if (detail > 512) 1024 else 512), mip = true); cell(tales, Decor.TALE_GRID, cell - Decor.TALES, x, y, size, alpha, turn, flip) }
+        else cell(sprites, Decor.GRID, cell, x, y, size, alpha, turn, flip)
+    }
+
+    private var tales = 0
+
+    private fun cell(from: Int, grid: Int, cell: Int, x: Float, y: Float, size: Float, alpha: Float, turn: Float, flip: Boolean) {
         flatPass(flat)
-        glBindTexture(GL_TEXTURE_2D, sprites)
-        val s = 1f / Decor.GRID
+        glBindTexture(GL_TEXTURE_2D, from)
+        val s = 1f / grid
         // Les vignettes ne tournent que de petits angles : le rapport largeur-hauteur suffit.
         glUniform4f(flat.u("box"), px(x), py(y), size / w * 2, size / h * 2)
-        glUniform4f(flat.u("uv"), cell % Decor.GRID * s, (cell / Decor.GRID + 1) * s, s, -s)
+        glUniform4f(flat.u("uv"), (cell % grid + if (flip) 1 else 0) * s, (cell / grid + 1) * s, if (flip) -s else s, -s)
         glUniform2f(flat.u("turn"), kotlin.math.cos(turn), kotlin.math.sin(turn)); glUniform1f(flat.u("alpha"), alpha)
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
     }
