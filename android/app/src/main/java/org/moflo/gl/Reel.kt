@@ -77,7 +77,7 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
         when (s.event) {
             Event.BORN -> Decor.nest(frame)
             Event.MET -> Decor.yard(frame)
-            else -> Decor.room(frame, Clock.LOCAL.hour(s.at), self.topics, lamp = Decor.dusk(Clock.LOCAL.hour(s.at)), bed = false)
+            else -> Decor.room(frame, Clock.LOCAL.hour(s.at), self.topics, lamp = Decor.dusk(Clock.LOCAL.hour(s.at)), bed = false, outside = Outside.at(s.at))
         },
     )
 
@@ -128,6 +128,9 @@ class Reel(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
             }
             Event.ENDING -> { at(.4) { gift = Decor.cell(Tale.valueOf(s.arg)); many(Puff.STAR, 10); a.play(Clip.JUMP); a.play(Clip.LAUGH) } }
             Event.CALL -> { at(.4) { gift = Decor.cell(Caller.valueOf(s.arg)); a.play(Clip.STARTLE); a.play(Clip.TILT); a.play(Clip.WAVE) } }
+            Event.SEASON -> { at(.4) { a.play(Clip.STARTLE); a.play(Clip.TILT); a.play(Clip.JUMP); many(Puff.STAR, 5) } }
+            Event.PARTY -> { gift = Cake.SMALL; at(.6) { a.play(Clip.JUMP); a.play(Clip.LAUGH); many(Puff.HEART, 4) }; at(3.2) { many(Puff.STAR, 8); a.play(Clip.SPIN) } }
+            Event.CROP -> { gift = Flora.cell(Plant.valueOf(s.arg)); at(.5) { a.play(Clip.SNIFF); a.play(Clip.JUMP); many(Puff.STAR, 6) } }
             Event.DRAWING -> { at(.3) { a.play(Clip.SCRIBBLE) }; at(3.6) { a.play(Clip.JUMP); many(Puff.STAR, 5) } }
             Event.DEAR -> { at(.5) { a.play(Clip.CUDDLE); many(Puff.HEART, 5) } }
             else -> { at(.5) { a.play(Clip.TILT); a.play(Clip.JUMP); many(Puff.HEART, 3) } }

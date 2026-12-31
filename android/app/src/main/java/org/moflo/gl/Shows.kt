@@ -205,8 +205,8 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
 
     private fun refresh(gl: Gl) {
         val now = System.currentTimeMillis()
-        data class View(val sheet: Sheet, val activity: Activity, val mood: Double, val fatigue: Double, val growth: Growth, val stage: Stage, val worn: Set<Accessory>, val topics: List<Topic>, val night: Boolean, val trust: Double, val salute: List<Stroke>, val found: List<Gift>, val hung: List<Long>, val leaves: Int, val bloom: Int, val calling: Talent?, val stunts: Int, val dream: String, val tale: Tale?, val chapter: Int, val fly: Boolean, val hut: Int, val bottle: Int, val due: Boolean)
-        val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now), life.trust, life.salute, life.found, life.hung.toList(), life.leaves, life.path.bloom, life.path.calling, life.path.shown[Talent.BALL.ordinal].toInt(), life.dream, life.saga.tale, life.saga.chapter, Tale.COCOON in life.saga.done, life.saga.reached(Tale.CABIN), life.saga.reached(Tale.BOTTLE), due(now) != null) } ?: return
+        data class View(val sheet: Sheet, val activity: Activity, val mood: Double, val fatigue: Double, val growth: Growth, val stage: Stage, val worn: Set<Accessory>, val topics: List<Topic>, val night: Boolean, val trust: Double, val salute: List<Stroke>, val found: List<Gift>, val hung: List<Long>, val leaves: Int, val bloom: Int, val calling: Talent?, val stunts: Int, val dream: String, val tale: Tale?, val chapter: Int, val fly: Boolean, val hut: Int, val bottle: Int, val due: Boolean, val dried: Plant?)
+        val v = home.ask { advance(now); View(life.sheet, life.activity, mood, life.fatigue, life.growth, life.stage, life.worn.toSet(), life.interests, night(now), life.trust, life.salute, life.found, life.hung.toList(), life.leaves, life.path.bloom, life.path.calling, life.path.shown[Talent.BALL.ordinal].toInt(), life.dream, life.saga.tale, life.saga.chapter, Tale.COCOON in life.saga.done, life.saga.reached(Tale.CABIN), life.saga.reached(Tale.BOTTLE), due(now) != null, life.garden.dried) } ?: return
         val emblem = v.topics.firstOrNull().takeIf { v.stage == Stage.GROWN }
         val want = listOf(v.sheet.seed, (v.growth.age * 40).toInt(), v.worn, emblem, v.bloom, v.calling)
         if (want != key) { body?.free(); body = gl.Body(v.sheet, v.growth, v.worn, emblem, v.bloom, v.calling); key = want; rally = null }
@@ -217,12 +217,13 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         // Seul un grognon boude, et c'est son charme : une absence n'est jamais reprochée.
         if (v.mood < .1 && v.sheet.temper == "grognon") a.rest = Look.SULKY else if (!onCard) a.rest = Look.NEUTRAL
         if (v.activity != activity) { activity = v.activity; pauseUntil = .0; if (!resting) { bedded = false; settling = -1.0; lampHeld = null } }
-        val hour = Clock.LOCAL.hour(now)
+        val hour = org.moflo.app.Debug.hour ?: Clock.LOCAL.hour(now)
         lit = lampHeld ?: (Decor.dusk(hour) && !resting && !a.asleep)
         night = if (Decor.dusk(hour)) (if (lit) .3 else 1.0) else if (hour > 18) .2 else .0
         // Le décor ne se repeint que lorsqu'il change vraiment.
-        val scene = listOf((hour * 6).toInt(), v.topics.take(6), v.found, v.hung, lit, v.leaves, v.bloom, v.hut, v.bottle, frame.w, frame.h)
-        if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics, v.found, v.hung.mapNotNull(home::drawing), lit, v.leaves, v.bloom, hut = v.hut, bottle = v.bottle)); decor = scene }
+        val outside = Outside.at(now); weather = outside.weather; season = outside.season; rockets = org.moflo.app.Debug.rockets || Almanac.fireworks(now, Clock.LOCAL)
+        val scene = listOf(outside, v.dried, (hour * 6).toInt(), v.topics.take(6), v.found, v.hung, lit, v.leaves, v.bloom, v.hut, v.bottle, frame.w, frame.h)
+        if (scene != decor) { gl.background(if (onCard) Decor.card(frame.w, frame.h, hour) else Decor.room(frame, hour, v.topics, v.found, v.hung.mapNotNull(home::drawing), lit, v.leaves, v.bloom, hut = v.hut, bottle = v.bottle, outside = outside, dried = v.dried)); decor = scene }
     }
 
     /** Le widget : une photo prise sur le vif, avec ce qu'il tient. Deux photos de suite se ressemblent rarement. */
@@ -280,7 +281,7 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         arrival?.let { arrival = null; greet(a, it) }
         if (glanced) { glanced = false; glance(a) }
         if (!onCard) { feel(a, dt); plan(a, dt) }
-        if (!onCard) stories(gl, dt)
+        if (!onCard) { outdoors(gl); stories(gl, dt) }
         val n = night.toFloat()
         val m = meal
         if (ball.live) {
@@ -861,6 +862,38 @@ class Room(private val home: Home, private val inApp: Boolean, cue: (Cue) -> Uni
         if (rise >= 0) { rise += dt; val k = min(1.0, rise / .9).toFloat(); gl.sprite(cell, x + (frame.w / 2f - x) * k, y - s * (.3f + 2.4f * k), s * (.62f + .5f * k), min(1f, (1 - k) * 3), sin(rise * 9).toFloat() * .2f); return }
         gl.shadow(x, y, s * .6f, .35f)
         gl.sprite(cell, x, y - s * (.28f + .05f * abs(sin(time * 3)).toFloat()), s * .62f)
+    }
+
+    // ---- Dehors, par la fenêtre ----
+
+    private var weather = Weather.CLEAR
+    private var season: Season? = null
+    private var rockets = false
+
+    /** Pluie, neige, feuilles qui tombent, et le feu d'artifice du Nouvel An : calculés d'après l'heure, sans rien retenir. */
+    private fun outdoors(gl: Gl) {
+        if (saver) return
+        val (cx, y0, r) = Decor.sky(frame); val high = r * 1.78f; val top = y0 - r * .35f
+        val leaves = weather == Weather.CLEAR && season == Season.AUTUMN
+        fun spot(x: Float, y: Float): Boolean {
+            // Derrière les croisillons, et sous l'arrondi du haut.
+            if (abs(x - cx) < r * .1f || abs(y - (top + r * .98f)) < r * .1f) return false
+            val dy = (top + r * .62f - y).coerceAtLeast(0f); return hypot(x - cx, dy) < r * 1.08f
+        }
+        val n = if (weather == Weather.RAIN) 12 else if (weather == Weather.SNOW) 12 else if (leaves) 2 else 0
+        for (i in 0 until if (slow) n / 2 else n) {
+            val speed = when (weather) { Weather.RAIN -> 1.5; Weather.SNOW -> .16; else -> .11 }
+            val t = time * speed * (1 + .3 * (i % 3)) + i * .377; val k = (t % 1.0).toFloat(); val lane = ((i * .618 + t.toInt() * .271) % 1.0).toFloat()
+            val x = cx + r * 1.1f * (lane * 2 - 1) + if (weather == Weather.RAIN) 0f else r * .12f * sin(time * 1.3 + i * 2).toFloat(); val y = top + high * k
+            if (!spot(x, y)) continue
+            when { weather == Weather.RAIN -> gl.sprite(Decor.cell(Puff.DROP), x, y, r * .2f, .8f); weather == Weather.SNOW -> gl.sprite(Decor.MIST, x, y, r * (.09f + .04f * (i % 3)), .95f); else -> gl.sprite(Decor.cell(Gift.LEAF), x, y, r * .17f, 1f, sin(time * 2 + i).toFloat()) }
+        }
+        if (rockets && weather != Weather.SNOW) for (i in 0..2) {
+            val t = time / 2.1 + i * .37; val k = (t % 1.0).toFloat(); val seed = t.toInt() * 7 + i * 3
+            val x = cx + r * .62f * (seed * .618f % 1f * 2 - 1); val y = top + r * (.35f + .6f * (seed * .381f % 1f))
+            if (k < .25f) { val up = k / .25f; val py = y + (1 - up) * high * .5f; if (spot(x, py)) gl.sprite(Decor.MIST, x, py, r * .06f, 1f) }
+            else { val e = (k - .25f) / .75f; val far = r * .42f * (1 - (1 - e) * (1 - e)); for (j in 0..7) { val w = j * PI / 4 + seed; val px = x + far * kotlin.math.cos(w).toFloat(); val py = y + far * sin(w).toFloat() + r * .12f * e * e; if (spot(px, py)) gl.sprite(if (seed % 3 == 0) Decor.cell(Puff.HEART) else if (seed % 3 == 1) Decor.cell(Puff.STAR) else Decor.MIST, px, py, r * .15f, 1 - e) } }
+        }
     }
 
     // ---- Les histoires ----

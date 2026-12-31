@@ -130,7 +130,7 @@ class Brain(val life: Life, internal val clock: Clock = Clock.LOCAL) {
             else -> 10 + (chance("duree") * 25).toInt()
         }
         l.until = l.at + minutes * MINUTE
-        if (best == Activity.GARDEN) water(l.at)
+        if (best == Activity.GARDEN) { water(l.at); lend(l.at) }
         if (best == Activity.READ) learn()
         if (!same && best in TOLD && chance("carnet") < .3) {
             val arg = if (best == Activity.STUDY && l.interests.isNotEmpty()) "STUDY:" + l.interests[(chance("sujet") * min(3, l.interests.size)).toInt()].name else best.name

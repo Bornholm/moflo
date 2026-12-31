@@ -5,15 +5,20 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import org.moflo.core.Almanac
 import org.moflo.core.Caller
 import org.moflo.core.Chapter
+import org.moflo.core.Clock
 import org.moflo.core.Drawing
 import org.moflo.core.Food
 import org.moflo.core.Gift
+import org.moflo.core.Plant
 import org.moflo.core.Puff
+import org.moflo.core.Season
 import org.moflo.core.Tale
 import org.moflo.core.Topic
 import org.moflo.core.Trace
+import org.moflo.core.Weather
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -39,6 +44,11 @@ class Frame(
     }
 }
 
+/** Ce qu'on voit dehors. */
+data class Outside(val season: Season?, val weather: Weather) {
+    companion object { fun at(t: Long) = org.moflo.app.Debug.outside ?: Outside(Almanac.season(t, Clock.LOCAL), Almanac.weather(t, Clock.LOCAL)) }
+}
+
 /** Le décor, peint une fois dans une image puis affiché d'un bloc. */
 object Decor {
     private const val INK = 0x222A5C
@@ -48,7 +58,7 @@ object Decor {
     private const val SUN = 0xFFD166
     private const val PALE = 0xC9D1FF
 
-    private class Pen(val c: Canvas) {
+    internal class Pen(val c: Canvas) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         fun box(l: Float, t: Float, r: Float, b: Float, rgb: Int, radius: Float = 0f) { p.color = solid(rgb); if (radius > 0) c.drawRoundRect(RectF(l, t, r, b), radius, radius, p) else c.drawRect(l, t, r, b, p) }
         fun disc(x: Float, y: Float, r: Float, rgb: Int, ry: Float = r) { p.color = solid(rgb); c.drawOval(RectF(x - r, y - ry, x + r, y + ry), p) }
@@ -72,7 +82,7 @@ object Decor {
     fun dusk(hour: Double) = hour >= 19 || hour < 7
 
     /** [lamp] : allumée, éteinte, ou nulle quand la question ne se pose pas. */
-    private class Light(private val hour: Double, private val lamp: Boolean? = null) {
+    internal class Light(private val hour: Double, private val lamp: Boolean? = null) {
         private val keys = listOf(0.0 to 0, 5.5 to 0, 7.5 to 1, 10.0 to 2, 17.0 to 2, 19.5 to 3, 21.5 to 0, 24.0 to 0)
         private val i = keys.indexOfLast { it.first <= hour }.coerceIn(0, keys.size - 2)
         private val t = ((hour - keys[i].first) / (keys[i + 1].first - keys[i].first)).coerceIn(.0, 1.0)
@@ -87,15 +97,19 @@ object Decor {
         val orb = 0xFFF1C9
         val hills = of(0x3A2F6B, 0x9C74B8, 0x6CC3A0, 0x8A5FA8)
         val dim = of(1, 0, 0, 0) and 0xFF
+        /** Dehors, la nuit bleuit tout ; la lampe n'y peut rien. */
+        fun out(rgb: Int) = blend(rgb, 0x1B2250, .55 * stars)
+        /** Les collines au fil des saisons ; sans saison, elles restent comme avant. */
+        fun land(s: Season?) = when (s) { Season.WINTER -> out(0xE9F0FF); Season.AUTUMN -> out(0xD98B4A); Season.SPRING -> out(0x8FD08A); else -> hills }
         val stars = when { keys[i].second == 0 && keys[i + 1].second == 0 -> 1.0; keys[i + 1].second == 0 -> t; keys[i].second == 0 -> 1 - t; else -> .0 }
         /** Course du soleil ou de la lune, de 0 à 1. */
         val course = if (hour in 6.5..20.5) (hour - 6.5) / 14 else ((hour + 24 - 20.5) % 24) / 10
         fun shade(rgb: Int) = when { lamp == false && dusk(hour) -> blend(rgb, 0x0B1030, .62); lamp == true && dusk(hour) -> blend(rgb, 0x6A4A7A, .16); stars > 0 -> blend(rgb, 0x1B2250, .38 * stars); else -> rgb }
     }
 
-    private fun canvas(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).let { it to Pen(Canvas(it)) }
+    internal fun canvas(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).let { it to Pen(Canvas(it)) }
 
-    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList(), lamp: Boolean = false, leaves: Int = 0, bloom: Int = 0, bed: Boolean = true, hut: Int = 0, bottle: Int = 0): Bitmap {
+    fun room(f: Frame, hour: Double, topics: List<Topic>, treasures: List<Gift> = emptyList(), drawings: List<Drawing> = emptyList(), lamp: Boolean = false, leaves: Int = 0, bloom: Int = 0, bed: Boolean = true, hut: Int = 0, bottle: Int = 0, outside: Outside = Outside.at(System.currentTimeMillis()), dried: Plant? = null): Bitmap {
         val (bmp, d) = canvas(f.w, f.h)
         val l = Light(hour, lamp)
         val rug = f.unit / 111f
@@ -118,12 +132,15 @@ object Decor {
         arch(206f, 106f, 350f, 262f, l.shade(CREAM))
         d.c.save()
         d.c.clipPath(Path().apply { addArc(RectF(x(216f), y(116f), x(340f), y(240f)), 180f, 180f); lineTo(x(340f), y(252f)); lineTo(x(216f), y(252f)); close() })
-        d.box(x(216f), y(116f), x(340f), y(252f), l.sky)
-        if (l.stars > .3) for ((a, b) in listOf(232f to 150f, 262f to 190f, 318f to 142f, 330f to 210f, 290f to 168f, 250f to 132f, 305f to 224f)) d.disc(x(a), y(b), 2 * u, blend(l.sky, 0xFFFFFF, l.stars))
+        val sky = if (outside.weather == Weather.CLEAR) l.sky else blend(l.sky, 0x8C97B8, .5)
+        d.box(x(216f), y(116f), x(340f), y(252f), sky)
+        if (l.stars > .3 && outside.weather == Weather.CLEAR) for ((a, b) in listOf(232f to 150f, 262f to 190f, 318f to 142f, 330f to 210f, 290f to 168f, 250f to 132f, 305f to 224f)) d.disc(x(a), y(b), 2 * u, blend(l.sky, 0xFFFFFF, l.stars))
         val a = PI * (1 - l.course)
-        d.disc(x(278f + (cos(a) * 58).toFloat()), y(226f - (sin(a) * 84).toFloat()), 17 * u, l.orb)
-        d.p.color = solid(l.hills)
+        d.disc(x(278f + (cos(a) * 58).toFloat()), y(226f - (sin(a) * 84).toFloat()), 17 * u, if (outside.weather == Weather.CLEAR) l.orb else blend(sky, l.orb, .35))
+        if (outside.weather != Weather.CLEAR) for ((a, b, r) in listOf(Triple(236f, 134f, 20f), Triple(262f, 126f, 24f), Triple(296f, 136f, 22f), Triple(328f, 128f, 22f))) d.disc(x(a), y(b), r * u, blend(sky, 0xFFFFFF, .3), r * .62f * u)
+        d.p.color = solid(l.land(outside.season))
         d.c.drawPath(Path().apply { moveTo(x(216f), y(252f)); lineTo(x(216f), y(234f)); quadTo(x(246f), y(208f), x(278f), y(228f)); quadTo(x(310f), y(246f), x(340f), y(220f)); lineTo(x(340f), y(252f)); close() }, d.p)
+        tree(d, x(318f), y(236f), .5f * u, outside.season) { l.out(it) }
         d.c.restore()
         d.box(x(275f), y(116f), x(281f), y(252f), l.shade(CREAM)); d.box(x(216f), y(184f), x(340f), y(190f), l.shade(CREAM))
         d.box(x(196f), y(258f), x(360f), y(272f), l.shade(CREAM), 4 * u)
@@ -161,6 +178,8 @@ object Decor {
         if (hut > 0) hut(d, x(192f), y(436f), 1.16f * u, hut, l::shade)
         if (bottle >= Tale.CHAPTERS) compass(d, x(170f), y(328f), .76f * u, l::shade)
         plant(d, x(312f), y(552f), 72 * u, leaves, l::shade)
+        // Sa dernière fleur du jardin sèche, tête en bas, sous l'étagère.
+        dried?.let { d.line(l.shade(CREAM), 1.6f * u, x(158f), y(259f), x(158f), y(270f)); d.c.save(); d.c.translate(x(158f), y(294f)); d.c.rotate(180f); d.c.scale(.5f * u, .5f * u); d.c.translate(-50f, -50f); Flora.plant(d, it, Plant.RIPE) { c -> l.shade(blend(c, 0xC9A27A, .25)) }; d.c.restore() }
         val gy = f.ground(.32)
         d.disc(cx, gy + 6 * rug, 172 * rug, l.rug, 50 * rug); d.disc(cx, gy + 4 * rug, 138 * rug, l.rugIn, 37 * rug)
         if (bloom >= 2) for (i in 0 until 14) { val a = i * 2 * PI / 14; d.disc(cx + (cos(a) * 155).toFloat() * rug, gy + 5 * rug + (sin(a) * 43).toFloat() * rug, 7 * rug, l.shade(if (i % 2 == 0) CORAL else CREAM), 4 * rug) }
@@ -173,6 +192,22 @@ object Decor {
         d.disc(bx, by, 88 * rug, l.shade(0xC98A4B), 34 * rug); d.disc(bx, by - 5 * rug, 84 * rug, l.shade(0xE8B777), 30 * rug); d.disc(bx, by - 3 * rug, 70 * rug, l.shade(0x8ECDF2), 23 * rug)
         d.disc(bx - 34 * rug, by - 14 * rug, 33 * rug, l.shade(CREAM), 13 * rug)
         return bmp
+    }
+
+    /** L'arbre du dehors, son pied en ([x], [y]) : en fleurs, vert, roux, puis nu sous la neige. */
+    internal fun tree(d: Pen, x: Float, y: Float, k: Float, season: Season?, s: (Int) -> Int) {
+        d.c.save(); d.c.translate(x, y); d.c.scale(k, k)
+        val wood = s(0x7A5240)
+        d.poly(wood, -6f, 4f, -3f, -44f, 3f, -44f, 7f, 4f); d.line(wood, 4f, 0f, -26f, 16f, -46f); d.line(wood, 4f, 0f, -32f, -15f, -52f)
+        if (season == Season.WINTER) {
+            d.line(wood, 3f, 0f, -44f, 2f, -66f); d.line(wood, 2.4f, 16f, -46f, 26f, -52f); d.line(wood, 2.4f, 16f, -46f, 18f, -60f); d.line(wood, 2.4f, -15f, -52f, -25f, -56f); d.line(wood, 2.4f, -15f, -52f, -14f, -66f)
+            for ((a, b) in listOf(16f to -48f, 26f to -54f, -15f to -54f, -25f to -58f, 2f to -68f)) d.disc(a, b, 4.5f, s(0xFFFFFF), 2.6f); d.disc(0f, 4f, 15f, s(0xFFFFFF), 4f)
+        } else {
+            val (a, b, c) = when (season) { Season.SPRING -> Triple(0xFFB9CC, 0xFFD5DF, 0xFFFFFF); Season.AUTUMN -> Triple(0xE8792F, 0xFFB03B, 0xE8576B); else -> Triple(0x3F9C78, 0x5DB88F, 0x7FD0A6) }
+            d.disc(0f, -58f, 27f, s(a), 25f); d.disc(-17f, -50f, 17f, s(a)); d.disc(18f, -48f, 17f, s(a)); d.disc(-6f, -65f, 17f, s(b), 14f); d.disc(-19f, -53f, 9f, s(b))
+            for ((m, n) in listOf(10f to -70f, 21f to -51f, -3f to -48f, -13f to -67f)) d.disc(m, n, 3.4f, s(c))
+        }
+        d.c.restore()
     }
 
     /** Sa plante, de la graine à la fleur, dans un carré de [size] posé en ([x], [y]) par son bas à gauche. */

@@ -78,12 +78,12 @@ class MainActivity : ComponentActivity() {
         if (now.locales[0].toLanguageTag() != language) restart()
     }
 
-    override fun onResume() { super.onResume(); Voice.onScreen = true }
+    override fun onResume() { super.onResume(); Voice.onScreen = true; Home.of(this).zone() }
     override fun onPause() { super.onPause(); Voice.onScreen = false }
     override fun onStop() { super.onStop(); Home.of(this).save(); Widget.refresh(this) }
 }
 
-enum class Screen { HOME, BOOK, SHOW, SCAN, DRAW, BOX, PATH, FACTS }
+enum class Screen { HOME, BOOK, SHOW, SCAN, DRAW, BOX, PATH, FACTS, GARDEN }
 
 @Composable
 fun App() {
@@ -99,7 +99,10 @@ fun App() {
     // Une étape franchie se fête à la première occasion, jamais au milieu d'un jeu.
     fun due() = home.ask { advance(System.currentTimeMillis()); life.path.feasts.firstOrNull() }
     var feast by remember { mutableStateOf(due()) }
-    fun look() { feast = due() }
+    /** Sa fête attend qu'il soit réveillé. */
+    fun cake() = home.ask { party(System.currentTimeMillis())?.takeIf { !asleep() } }
+    var party by remember { mutableStateOf(cake()) }
+    fun look() { feast = due(); party = cake() }
     LaunchedEffect(screen, game, guest) { if (screen == Screen.HOME && game == null && guest == null) look() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (screen == Screen.HOME && game == null && guest == null) look() }
     // Les icônes du système restent lisibles sur les écrans clairs.
@@ -115,6 +118,8 @@ fun App() {
         game == Game.MATCH -> DuelScreen(home) { game = null }
         game != null -> GameScreen(home, game!!) { game = null }
         feast != null -> key(feast) { FeastScreen(home, feast!!) { home.tell { life.path.feasts.removeAll { it.key == feast!!.key } }; look(); if (feast == null) grew = true } }
+        party != null && screen == Screen.HOME -> PartyScreen(home, party!!) { party = null }
+        screen == Screen.GARDEN -> GardenScreen(home) { screen = Screen.HOME }
         screen == Screen.PATH -> PathScreen(home) { screen = Screen.BOOK }
         screen == Screen.FACTS -> FactsScreen(home) { screen = Screen.BOOK }
         screen == Screen.BOOK -> BookScreen(home, { screen = Screen.PATH }, { screen = Screen.FACTS }, { screen = Screen.BOX }) { screen = Screen.HOME }
@@ -365,16 +370,22 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
         val alone = !asleep && home.surprise(gone)
         if (alone) loop?.post { room.refreshSoon() }
         val big = grew; grew = false
+        val turned = if (asleep) null else home.tell { turned(now) }
+        val fresh = !asleep && home.tell { newYear(now) } == true
+        val ripe = !asleep && home.ask { life.garden.advance(now, clock); life.garden.ripe } == true && gone > 20 * MINUTE
         say(
             when {
                 asleep -> Say.SLEEPING
                 big -> Say.GREW
                 renamed -> Say.NICKED
+                fresh -> Say.NEWYEAR
+                turned != null -> Say.valueOf(turned.name)
                 alone -> Say.SOLO
                 dreamt -> Say.DREAM
                 old != null -> Say.RECALL
                 expected && gone > 40 * MINUTE -> Say.WAITED
                 gone > 20 * HOUR -> Say.MISSED
+                ripe -> Say.RIPE
                 home.ask { life.activity == Activity.BEG } == true -> Say.HUNGRY
                 favorite != null && Math.random() < .35 -> Say.ASK
                 hour < 10 && gone > 5 * HOUR -> Say.MORNING
@@ -472,6 +483,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                         BarButton(R.drawable.ic_ball, stringResource(R.string.play)) { panel = Panel.PLAY }
                         BarButton(R.drawable.ic_talk, stringResource(R.string.talk)) { panel = Panel.TALK; loop?.post { room.listen(true) } }
                         BarButton(R.drawable.ic_friends, stringResource(R.string.friends)) { go(Screen.SHOW) }
+                        BarButton(R.drawable.ic_garden, stringResource(R.string.garden_short), dot = remember { home.ask { life.garden.ripe } == true }) { go(Screen.GARDEN) }
                     }
                     Panel.FOOD -> Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(8.dp)) {
                         for (f in Food.entries) {
@@ -545,12 +557,12 @@ private fun RowScope.PlayTile(title: Int, about: Int, color: Color, best: Int, o
 }
 
 @Composable
-private fun RowScope.BarButton(icon: Int, text: String, onClick: () -> Unit) {
+private fun RowScope.BarButton(icon: Int, text: String, dot: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.weight(1f, fill = false).widthIn(max = 96.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Cream).clickable(role = Role.Button, onClick = onClick).padding(top = 12.dp, bottom = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(icon), null, tint = Color.Unspecified)
+        Box { Icon(painterResource(icon), null, tint = Color.Unspecified); if (dot) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-3).dp).size(10.dp).clip(RoundedCornerShape(5.dp)).background(Coral)) }
         Text(text, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

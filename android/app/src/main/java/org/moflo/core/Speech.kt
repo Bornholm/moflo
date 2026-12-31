@@ -7,6 +7,7 @@ enum class Say {
     CARRIED, HELD, DIZZY, SLIDE, GIFT, TAKEN, KEPT, BRING, GLASS, FIVE, CLAP, SALUTE, SALUTED, LEARNING, LEARNED,
     DRAW, DRAWN, FRAMED, DEAR, NICKED, RECALL,
     SHOW, SOLO, OPINION, LINK, STORY, FRIEND, BED, TUCKED, DARK, DREAM, GREW,
+    SPRING, SUMMER, AUTUMN, WINTER, NEWYEAR, PARTY, WISH, RIPE, GARDEN, PICKED, SMELLED,
 }
 
 /** Ce qu'il lance pendant un duel. */
@@ -91,6 +92,15 @@ class Speech(private val lang: Lang) {
         return t.replaceFirstChar { it.uppercase() }
     }
 
+    fun name(p: Plant) = plants.getValue(lang)[p.ordinal]
+    fun name(s: Season) = when (s) { Season.SPRING -> t("printemps", "spring", "primavera"); Season.SUMMER -> t("été", "summer", "verano"); Season.AUTUMN -> t("automne", "fall", "otoño"); Season.WINTER -> t("hiver", "winter", "invierno") }
+    /** « 3 mois », « 1 an », « 2 ans et 5 mois ». */
+    fun age(p: Party): String {
+        val y = p.months / 12; val m = p.months % 12
+        val years = "$y " + if (y == 1) t("an", "year", "año") else t("ans", "years", "años"); val months = "$m " + if (m == 1) t("mois", "month", "mes") else t("mois", "months", "meses")
+        return if (y == 0) months else if (m == 0) years else years + t(" et ", " and ", " y ") + months
+    }
+
     fun name(t: Topic) = topics.getValue(lang)[t.ordinal]
     fun name(t: Trick) = tricks.getValue(lang)[t.ordinal]
     fun name(f: Food) = foods.getValue(lang)[f.ordinal]
@@ -159,6 +169,14 @@ class Speech(private val lang: Lang) {
             Event.TALE -> m.arg.split(':').let { (a, b) -> outcome(Chapter(Tale.valueOf(a), b.toInt())) }
             Event.ENDING -> outcome(Chapter(Tale.valueOf(m.arg), Tale.CHAPTERS))
             Event.CALL -> passed.getValue(lang)[Caller.valueOf(m.arg).ordinal]
+            Event.SEASON -> when (Season.valueOf(m.arg)) {
+                Season.SPRING -> t("A vu le printemps arriver.", "Watched spring arrive.", "Vio llegar la primavera.")
+                Season.SUMMER -> t("A vu l’été arriver.", "Watched summer arrive.", "Vio llegar el verano.")
+                Season.AUTUMN -> t("A vu l’automne arriver.", "Watched fall arrive.", "Vio llegar el otoño.")
+                Season.WINTER -> t("A vu l’hiver arriver.", "Watched winter arrive.", "Vio llegar el invierno.")
+            }
+            Event.PARTY -> t("A soufflé ses bougies avec toi : ${age(Party(m.arg.toInt()))}.", "Blew out the candles with you: ${age(Party(m.arg.toInt()))}.", "Sopló las velas contigo: ${age(Party(m.arg.toInt()))}.")
+            Event.CROP -> name(Plant.valueOf(m.arg)).let { t("Votre première récolte de ce genre : $it.", "Your first harvest of its kind: $it.", "Su primera cosecha de este tipo: $it.") }
             Event.SOLO -> t("A fait un dessin en solo.", "Made a drawing all alone.", "Hizo un dibujo por su cuenta.")
             Event.TUCKED -> t("S’est fait border par toi.", "Got tucked in by you.", "Se durmió bien arropado, gracias a ti.")
             Event.DREAM -> dreamt(m.arg).let { (a, b) -> t("A rêvé. Il y avait $a, et $b.", "Had a dream with $a and $b in it.", "Tuvo un sueño. Estaban $a y $b.") }
@@ -293,6 +311,11 @@ class Speech(private val lang: Lang) {
             Lang.EN to row("by drawing together|by cheering when it sings or dances|by playing ball and boxes|by telling it what you like|by meeting other Moflos"),
             Lang.ES to row("dibujando con él|animándolo cuando canta o baila|jugando a la pelota y a las cajas|contándole lo que te gusta|conociendo a otros Moflos"),
         )
+        val plants = mapOf(
+            Lang.FR to "une carotte|une tulipe|une fraise|un tournesol|une pastèque|de la lavande|une citrouille|un perce-neige".split('|'),
+            Lang.EN to "a carrot|a tulip|a strawberry|a sunflower|a watermelon|lavender|a pumpkin|a snowdrop".split('|'),
+            Lang.ES to "una zanahoria|un tulipán|una fresa|un girasol|una sandía|lavanda|una calabaza|una campanilla de invierno".split('|'),
+        )
         val seasons = mapOf(
             Lang.FR to row("A trouvé sa vocation : elle se voit sur son ventre.|Des taches lui ont poussé sur les flancs.|Un collier de couleur lui entoure le ventre.|Des étoiles sont apparues sur son pelage."),
             Lang.EN to row("Found its calling: it shows on its belly.|Grew spots on its sides.|A ring of colour now circles its belly.|Stars appeared on its coat."),
@@ -383,6 +406,17 @@ class Speech(private val lang: Lang) {
                 DARK = Nuit… // Bonne nuit. À demain.|Bonne nuit. Je te garde une place dans mon rêve.
                 DREAM = Rêvé ! {a} ! Et {b} ! // J’ai fait un rêve. Il y avait {a}. Et {b}. Et ça discutait.|Cette nuit, {a} est venu me voir avec {b}. J’ai trouvé ça normal.
                 GREW = J’ai grandi !|Je suis grand ! // Tu as vu ? J’ai changé.|Je me sens différent. En mieux.
+                SPRING = Des fleurs !|Printemps ! // C’est le printemps. Ça sent la terre et les bonnes idées.|Tu as vu l’arbre ? Il s’est fait beau.
+                SUMMER = Chaud !|L’été ! // C’est l’été. Je vais fondre, mais lentement.|L’été est là. Les journées durent exprès.
+                AUTUMN = Des feuilles !|L’automne ! // C’est l’automne. L’arbre perd ses feuilles, il ne s’inquiète pas.|Dehors, tout est devenu orange. J’approuve.
+                WINTER = Tout blanc !|L’hiver ! // C’est l’hiver. Viens, on regarde par la fenêtre.|Il fait froid dehors. Heureusement, on est dedans.
+                NEWYEAR = Bonne année ! // Bonne année ! J’ai pris une résolution : rester ici.|Une année toute neuve. On la commence ensemble ?
+                PARTY = Gâteau !|Ma fête ! // C’est ma fête ! Tu souffles les bougies avec moi ?|Un gâteau. Avec du feu dessus. Pour moi !
+                WISH = Un vœu !|Miam ! // J’ai fait un vœu. Il est déjà assis à côté de moi.|Mon vœu est secret. Il y a du gâteau dedans.
+                RIPE = Au jardin ! Viens !|C’est mûr ! // Viens au jardin, il y a quelque chose de mûr.|Le jardin a une surprise pour toi.
+                GARDEN = Dehors !|De la terre ! // J’aime bien ici. Ça sent vrai.|On plante quoi, aujourd’hui ?|J’ai parlé aux graines. Elles réfléchissent.
+                PICKED = Miam !|C’est nous ! // C’est nous qui l’avons fait pousser. Ça se goûte.|Tout frais. Avec un peu de terre, comme j’aime.
+                SMELLED = Ça sent bon !|Joli ! // Je vais la faire sécher sous l’étagère.|Elle sent le soleil. Je la garde.
                 """,
             ),
             Lang.EN to table(
@@ -454,6 +488,17 @@ class Speech(private val lang: Lang) {
                 DARK = Night… // Good night. See you tomorrow.|Good night. I’ll save you a spot in my dream.
                 DREAM = Dream! {a}! And {b}! // I had a dream. There was {a}. And {b}. They were chatting.|Last night I dreamt of {a} and {b}. It felt normal.
                 GREW = I grew!|I’m big! // Did you see? I’ve changed.|I feel different. In a good way.
+                SPRING = Flowers!|Spring! // It’s spring. It smells like soil and good ideas.|Did you see the tree? It dressed up.
+                SUMMER = Hot!|Summer! // It’s summer. I’m going to melt, but slowly.|Summer’s here. The days are long on purpose.
+                AUTUMN = Leaves!|It’s fall! // It’s fall. The tree is losing its leaves and doesn’t mind at all.|Everything turned orange outside. I approve.
+                WINTER = All white!|Winter! // It’s winter. Come look out the window with me.|It’s cold out there. Good thing we’re in here.
+                NEWYEAR = Happy new year! // Happy new year! I made a resolution: stay right here.|A brand new year. Shall we start it together?
+                PARTY = Cake!|My party! // It’s my party! Will you blow out the candles with me?|A cake. With fire on it. For me!
+                WISH = A wish!|Yum! // I made a wish. It’s already sitting next to me.|My wish is a secret. There’s cake in it.
+                RIPE = Garden! Come!|It’s ripe! // Come to the garden, something’s ripe.|The garden has a surprise for you.
+                GARDEN = Outside!|Dirt! // I like it here. It smells real.|What are we planting today?|I talked to the seeds. They’re thinking about it.
+                PICKED = Yum!|We did it! // We grew this ourselves. You can taste it.|So fresh. With a bit of dirt, just how I like it.
+                SMELLED = Smells good!|Pretty! // I’m going to dry it under the shelf.|It smells like sunshine. I’m keeping it.
                 """,
             ),
             Lang.ES to table(
@@ -525,6 +570,17 @@ class Speech(private val lang: Lang) {
                 DARK = Noche… // Buenas noches. Hasta mañana.|Buenas noches. Te guardo un lugar en mi sueño.
                 DREAM = ¡Soñé! ¡{a}! ¡Y {b}! // Tuve un sueño. Estaban {a} y {b}. Y conversaban.|Anoche soñé con dos cosas: {a} y {b}. Me pareció normal.
                 GREW = ¡Crecí!|¡Ya soy grande! // ¿Viste? Cambié.|Me siento diferente. Para bien.
+                SPRING = ¡Flores!|¡Primavera! // Llegó la primavera. Huele a tierra y a buenas ideas.|¿Viste el árbol? Se puso guapo.
+                SUMMER = ¡Calor!|¡Verano! // Llegó el verano. Me voy a derretir, pero despacio.|Ya es verano. Los días duran más a propósito.
+                AUTUMN = ¡Hojas!|¡Otoño! // Llegó el otoño. El árbol pierde sus hojas y no se preocupa.|Afuera todo se puso naranja. Lo apruebo.
+                WINTER = ¡Todo blanco!|¡Invierno! // Llegó el invierno. Ven, vamos a mirar por la ventana.|Hace frío afuera. Por suerte estamos adentro.
+                NEWYEAR = ¡Feliz año! // ¡Feliz año! Tengo un propósito: quedarme aquí.|Un año nuevecito. ¿Lo empezamos juntos?
+                PARTY = ¡Pastel!|¡Mi fiesta! // ¡Es mi fiesta! ¿Soplas las velas conmigo?|Un pastel. Con fuego encima. ¡Para mí!
+                WISH = ¡Un deseo!|¡Ñam! // Pedí un deseo. Ya está sentado a mi lado.|Mi deseo es secreto. Tiene pastel adentro.
+                RIPE = ¡Al jardín! ¡Ven!|¡Ya está! // Ven al jardín, ya hay algo maduro.|El jardín te tiene una sorpresa.
+                GARDEN = ¡Afuera!|¡Tierra! // Me gusta estar aquí. Huele a verdad.|¿Qué plantamos hoy?|Les hablé a las semillas. Lo están pensando.
+                PICKED = ¡Ñam!|¡Fuimos nosotros! // Lo cultivamos nosotros. Se nota en el sabor.|Fresquito. Con un poco de tierra, como me gusta.
+                SMELLED = ¡Huele rico!|¡Qué bonita! // La voy a secar debajo de la repisa.|Huele a sol. Me la quedo.
                 """,
             ),
         )

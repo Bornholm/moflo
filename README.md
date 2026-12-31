@@ -43,6 +43,7 @@ La version de développement accepte des raccourcis :
     adb shell am start -n org.moflo.app/.MainActivity --ez egg true       # revenir à l'œuf
     adb shell am start -n org.moflo.app/.MainActivity --es game PASS --ez auto true   # un mini-jeu (PASS, BOXES, ECHO), joué par un robot
     adb shell am start -n org.moflo.app/.MainActivity --es game MATCH --es goal PAINT --ei energy 24   # le duel (POINTS, COLLECT, PAINT), avec tous les bonus
+    adb shell am start -n org.moflo.app/.MainActivity --es screen GARDEN --es outside AUTUMN:CLEAR --ef hour 14 --es beds CARROT:20:10,TULIP:19:0   # le jardin, en automne
 
 `seed` et `egg` remplacent la créature du téléphone.
 

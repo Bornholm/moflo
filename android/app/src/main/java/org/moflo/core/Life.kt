@@ -24,7 +24,7 @@ enum class Zone { HEAD, CHEEK, BELLY, BACK }
 enum class Stage { BABY, KID, GROWN }
 
 /** Ce qui s'écrit dans le carnet. `arg` précise : une activité, un sujet, un tour, un nom d'ami. */
-enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR, TALENT, BLOOM, SOLO, TUCKED, DREAM, PLANT, TALE, ENDING, CALL }
+enum class Event { BORN, DID, WAITED, TASTED, TRICK, TOPIC, MET, STAGE, RECORD, GIFT, FIRST, DRAWING, NICK, DEAR, TALENT, BLOOM, SOLO, TUCKED, DREAM, PLANT, TALE, ENDING, CALL, SEASON, PARTY, CROP }
 
 /** Ce qui n'arrive qu'une première fois, et qu'on n'oublie pas. */
 enum class First { HAND, NAP, SALUTE }
@@ -47,6 +47,8 @@ fun interface Clock {
     /** Heure locale, de 0 à 24. */
     fun hour(at: Long): Double
     fun weekend(at: Long): Boolean = java.util.Calendar.getInstance().let { it.timeInMillis = at; it.get(java.util.Calendar.DAY_OF_WEEK) in setOf(1, 7) }
+
+    fun date(at: Long): Day = java.util.Calendar.getInstance().run { timeInMillis = at; Day(get(java.util.Calendar.YEAR), get(java.util.Calendar.MONTH) + 1, get(java.util.Calendar.DAY_OF_MONTH)) }
 
     companion object {
         val LOCAL = Clock { at ->
@@ -122,6 +124,11 @@ class Life(val sheet: Sheet, val bornAt: Long) {
     val path = Path()
     val saga = Saga()
     val duels = Duels()
+    val garden = Garden()
+    /** Les mois déjà fêtés, la saison et l'année qu'il a déjà saluées. */
+    var partied = 0
+    var season = ""
+    var year = 0
     /** Son dernier dessin fait tout seul. */
     var soloAt = bornAt
     /** La dernière fois que tu l'as mis au lit. */
@@ -194,6 +201,8 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("learnt", JSONArray(learnt)); put("told", JSONArray(told)); put("learntAt", learntAt)
         put("tale", saga.tale?.name ?: ""); put("chapter", saga.chapter); put("taleAt", saga.at); put("tales", JSONArray(saga.done.map { it.name })); put("callers", named(Caller.entries, saga.seen)); put("callAt", saga.callAt)
         put("duels", JSONArray(listOf(duels.rating, duels.peak, duels.wins, duels.games, duels.slump)))
+        put("partied", partied); put("season", season); put("year", year)
+        put("beds", JSONArray(garden.beds.map { JSONArray(listOf(it.plant?.name ?: "", it.grown, it.wet)) })); put("picked", named(Plant.entries, garden.picked)); put("gardenAt", garden.at); put("dried", garden.dried?.name ?: "")
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
     }.toString()
@@ -202,7 +211,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         const val LEARNED = 3.0
         /** Arrosages avant chaque pousse, chaque feuille, puis la fleur. */
         val PLANT = listOf(1, 4, 9, 18)
-        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR, Event.TALENT, Event.BLOOM, Event.ENDING, Event.CALL)
+        private val KEPT = setOf(Event.BORN, Event.TRICK, Event.MET, Event.STAGE, Event.RECORD, Event.GIFT, Event.FIRST, Event.DRAWING, Event.NICK, Event.DEAR, Event.TALENT, Event.BLOOM, Event.ENDING, Event.CALL, Event.SEASON, Event.PARTY, Event.CROP)
         fun grown(age: Double) = Growth((age / .8).coerceAtMost(1.0))
 
         private fun packed(s: Souvenir) = JSONArray(listOf(s.at, s.event.name, s.arg, s.age, s.worn.joinToString(" ") { w -> w.name }))
@@ -259,6 +268,9 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 saga.tale = of<Tale>(o.optString("tale")); saga.chapter = o.optInt("chapter"); saga.at = o.optLong("taleAt"); saga.callAt = o.optLong("callAt"); read(o.optJSONObject("callers"), Caller.entries, saga.seen)
                 o.optJSONArray("tales")?.let { a -> for (i in 0 until a.length()) of<Tale>(a.getString(i))?.let(saga.done::add) }
                 o.optJSONArray("duels")?.let { duels.rating = it.optDouble(0, Duels.START); duels.peak = it.optDouble(1, Duels.START); duels.wins = it.optInt(2); duels.games = it.optInt(3); duels.slump = it.optInt(4) }
+                partied = o.optInt("partied"); season = o.optString("season"); year = o.optInt("year")
+                o.optJSONArray("beds")?.let { a -> for (i in 0 until minOf(a.length(), Garden.BEDS)) a.getJSONArray(i).let { m -> garden.beds[i].run { plant = of<Plant>(m.getString(0)); grown = m.getDouble(1); wet = m.getDouble(2) } } }
+                read(o.optJSONObject("picked"), Plant.entries, garden.picked); garden.at = o.optLong("gardenAt"); garden.dried = of<Plant>(o.optString("dried"))
                 pride = o.optDouble("pride", .5); plant = o.optInt("plant"); wateredAt = o.optLong("watered")
                 soloAt = o.optLong("solo", at); tucked = o.optLong("tucked"); dream = o.optString("dream"); dreamNight = o.optLong("dreamNight"); dreamTold = o.optBoolean("dreamTold", true)
             }

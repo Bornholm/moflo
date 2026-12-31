@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.moflo.core.Almanac
 import org.moflo.core.Brain
+import org.moflo.core.Climate
 import org.moflo.core.Lang
 import org.moflo.core.Life
 import org.moflo.core.Sheet
@@ -18,7 +20,10 @@ class Home private constructor(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var brain: Brain? = null
 
-    init { load() }
+    init { zone(); load() }
+
+    /** L'hémisphère se devine au fuseau horaire : aucune permission, et cela suit les voyages. */
+    fun zone() { Almanac.climate = Climate.of(runCatching { android.icu.util.TimeZone.getRegion(java.util.TimeZone.getDefault().id) }.getOrDefault("")) }
 
     private fun load() {
         val text = prefs.getString("life", null) ?: return

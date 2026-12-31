@@ -151,6 +151,12 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
             BigButton(stringResource(R.string.path_title), color = Mint, ink = Ink, onClick = path)
             BigButton(stringResource(R.string.facts_title), color = Pale, ink = Ink, onClick = facts)
             BigButton(stringResource(R.string.box_open), color = Coral, ink = Ink, onClick = memories)
+            Section(R.string.almanac) {
+                val now = System.currentTimeMillis()
+                val (party, day) = remember { home.ask { nextParty(now) }!! }
+                val date = java.util.Calendar.getInstance().apply { clear(); set(day.year, day.month - 1, day.day, 12, 0) }.timeInMillis
+                Text(stringResource(R.string.almanac_party, DateUtils.formatDateTime(context, date, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR), speech.age(party)), style = MaterialTheme.typography.bodyMedium)
+            }
             Section(R.string.lately) {
                 for (m in v.journal) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val flags = if (DateUtils.isToday(m.at)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_TIME
@@ -209,6 +215,14 @@ fun BookScreen(home: Home, path: () -> Unit, facts: () -> Unit, memories: () -> 
                     val n = v.life.saga.seen[c.ordinal].toInt()
                     TaleIcon(org.moflo.gl.Decor.cell(c), 52.dp, veiled = n == 0)
                     Text(if (n == 0) stringResource(R.string.callers_unknown) else speech.name(c) + if (n > 1) " ×$n" else "", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                } }
+            }
+            Section(R.string.crops) {
+                val picked = v.life.garden.picked
+                Tags { for (p in Plant.entries) Column(Modifier.width(88.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val n = picked[p.ordinal].toInt()
+                    PlantIcon(p, 52.dp, veiled = n == 0)
+                    Text(if (n == 0) stringResource(R.string.callers_unknown) else speech.name(p).replaceFirstChar { it.uppercase() } + if (n > 1) " ×$n" else "", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                 } }
             }
             Section(R.string.treasures) {

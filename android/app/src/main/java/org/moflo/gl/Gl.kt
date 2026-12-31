@@ -184,12 +184,15 @@ class Gl(val detail: Int) {
 
     /** Une vignette centrée en (x, y), en pixels. */
     fun sprite(cell: Int, x: Float, y: Float, size: Float, alpha: Float = 1f, turn: Float = 0f, flip: Boolean = false) {
+        // Le jardin et ses gâteaux ont la leur aussi.
+        if (cell >= Flora.CELLS) { if (flora == 0) flora = texture(Flora.sheet(if (detail > 512) 1024 else 512), mip = true); cell(flora, Flora.GRID, cell - Flora.CELLS, x, y, size, alpha, turn, flip) }
         // Les histoires et les visiteurs ont leur propre planche, peinte seulement si l'un d'eux se montre.
-        if (cell >= Decor.TALES) { if (tales == 0) tales = texture(Decor.tales(if (detail > 512) 1024 else 512), mip = true); cell(tales, Decor.TALE_GRID, cell - Decor.TALES, x, y, size, alpha, turn, flip) }
+        else if (cell >= Decor.TALES) { if (tales == 0) tales = texture(Decor.tales(if (detail > 512) 1024 else 512), mip = true); cell(tales, Decor.TALE_GRID, cell - Decor.TALES, x, y, size, alpha, turn, flip) }
         else cell(sprites, Decor.GRID, cell, x, y, size, alpha, turn, flip)
     }
 
     private var tales = 0
+    private var flora = 0
 
     private fun cell(from: Int, grid: Int, cell: Int, x: Float, y: Float, size: Float, alpha: Float, turn: Float, flip: Boolean) {
         flatPass(flat)

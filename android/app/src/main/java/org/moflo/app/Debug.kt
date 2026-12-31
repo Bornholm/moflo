@@ -24,6 +24,10 @@ object Debug {
     /** N'importe quel mot devient une graine valide. */
     private fun seed(word: String) = word.filter { it in Sheet.SEED_ALPHABET }.padEnd(Sheet.SEED_LENGTH, 'a').take(Sheet.SEED_LENGTH)
 
+    @Volatile var outside: org.moflo.gl.Outside? = null
+    @Volatile var rockets = false
+    @Volatile var hour: Double? = null
+
     fun apply(c: Context, i: Intent) {
         val home = Home.of(c)
         if (i.getBooleanExtra("egg", false)) home.unhatch()
@@ -95,6 +99,13 @@ object Debug {
             }
             android.util.Log.i("moflo", "cartes prêtes")
         }
+        // --es outside WINTER:SNOW --ez rockets true --es beds CARROT:20:10,TULIP:3:0,-,MELON:25:20 (heures poussées, heures d'eau) --ei picked 12
+        // --ef hour 14 : quelle que soit l'heure du téléphone, pour les décors seulement.
+        if (i.hasExtra("hour")) hour = i.getFloatExtra("hour", 12f).toDouble()
+        if (i.hasExtra("outside")) outside = i.getStringExtra("outside")?.split(':')?.let { (s, w) -> org.moflo.gl.Outside(Season.entries.find { it.name == s }, Weather.valueOf(w)) }
+        if (i.hasExtra("rockets")) rockets = i.getBooleanExtra("rockets", false)
+        i.getStringExtra("beds")?.let { s -> home.tell { life.garden.at = System.currentTimeMillis(); s.split(',').forEachIndexed { k, b -> life.garden.beds[k].run { val p = b.split(':'); plant = Plant.entries.find { it.name == p[0] }; grown = p.getOrNull(1)?.toDouble() ?: .0; wet = p.getOrNull(2)?.toDouble() ?: .0 } } } }
+        if (i.hasExtra("picked")) home.tell { life.garden.picked[0] = i.getIntExtra("picked", 0).toDouble() }
         i.replaceExtras(null as android.os.Bundle?)
     }
 }
