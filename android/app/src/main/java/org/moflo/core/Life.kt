@@ -13,7 +13,7 @@ enum class Need { HUNGER, REST, SAFETY, BOND, PRIDE, CREATE }
 enum class Trick { SPIN, JUMP, WAVE, DANCE, ROLL, SING }
 
 /** Les jeux à deux. */
-enum class Game { PASS, BOXES, ECHO }
+enum class Game { PASS, BOXES, ECHO, MATCH }
 
 enum class Food { BERRY, CARROT, COOKIE, CHEESE, SOUP, MELON }
 
@@ -121,6 +121,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
 
     val path = Path()
     val saga = Saga()
+    val duels = Duels()
     /** Son dernier dessin fait tout seul. */
     var soloAt = bornAt
     /** La dernière fois que tu l'as mis au lit. */
@@ -192,6 +193,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
         put("pride", pride); put("plant", plant); put("watered", wateredAt); put("solo", soloAt); put("tucked", tucked); put("dream", dream); put("dreamNight", dreamNight); put("dreamTold", dreamTold)
         put("learnt", JSONArray(learnt)); put("told", JSONArray(told)); put("learntAt", learntAt)
         put("tale", saga.tale?.name ?: ""); put("chapter", saga.chapter); put("taleAt", saga.at); put("tales", JSONArray(saga.done.map { it.name })); put("callers", named(Caller.entries, saga.seen)); put("callAt", saga.callAt)
+        put("duels", JSONArray(listOf(duels.rating, duels.peak, duels.wins, duels.games, duels.slump)))
         put("journal", JSONArray(journal.map { JSONArray(listOf(it.at, it.event.name, it.arg)) }))
         put("friends", JSONArray(friends.map { JSONArray(listOf(it.card.encode(), it.firstAt, it.lastAt, it.times)) }))
     }.toString()
@@ -256,6 +258,7 @@ class Life(val sheet: Sheet, val bornAt: Long) {
                 learntAt = o.optLong("learntAt")
                 saga.tale = of<Tale>(o.optString("tale")); saga.chapter = o.optInt("chapter"); saga.at = o.optLong("taleAt"); saga.callAt = o.optLong("callAt"); read(o.optJSONObject("callers"), Caller.entries, saga.seen)
                 o.optJSONArray("tales")?.let { a -> for (i in 0 until a.length()) of<Tale>(a.getString(i))?.let(saga.done::add) }
+                o.optJSONArray("duels")?.let { duels.rating = it.optDouble(0, Duels.START); duels.peak = it.optDouble(1, Duels.START); duels.wins = it.optInt(2); duels.games = it.optInt(3); duels.slump = it.optInt(4) }
                 pride = o.optDouble("pride", .5); plant = o.optInt("plant"); wateredAt = o.optLong("watered")
                 soloAt = o.optLong("solo", at); tucked = o.optLong("tucked"); dream = o.optString("dream"); dreamNight = o.optLong("dreamNight"); dreamTold = o.optBoolean("dreamTold", true)
             }

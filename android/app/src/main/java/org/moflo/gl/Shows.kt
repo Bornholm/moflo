@@ -61,6 +61,8 @@ sealed interface Cue {
     /** Un geste reconnu : pendant la leçon, ou quand il avance dans le salut. */
     data class Stroked(val stroke: Stroke, val part: Int) : Cue
     data object Saluted : Cue
+    /** Ce qui se passe pendant un duel. */
+    data class Duelled(val what: Bout) : Cue
     /** Un chapitre attend que l'enfant tourne la page ; nul, il n'attend plus. */
     data class Opens(val chapter: Chapter?) : Cue
     data class Told(val chapter: Chapter) : Cue
@@ -88,12 +90,14 @@ abstract class Scene(private val cue: (Cue) -> Unit) : Show {
     protected var zoom = 1f
     /** En gros plan, le sol descend sous l'écran : la tête vient au milieu. En pixels. */
     protected var sink = 0f
+    /** La hauteur de l'écran ; la chambre peut n'en occuper que le haut. */
+    protected open val screen get() = frame.h.toFloat()
     protected fun foot(a: Actor) = frame.ground(a.pose.depth) + sink
 
     /** Suit la créature sans trembler à chaque petit bond : on doit pouvoir lire. */
     protected fun follow(a: Actor, b: Gl.Body, dt: Double) {
         val s = frame.unit * frame.scale(a.pose.depth) * zoom
-        val x = frame.x(a.pose.x) / frame.w; val y = (foot(a) - s * (b.crown * (if (a.asleep) .84f else 1f) + a.air.toFloat())) / frame.h
+        val x = frame.x(a.pose.x) / frame.w; val y = (foot(a) - s * (b.crown * (if (a.asleep) .84f else 1f) + a.air.toFloat())) / screen
         val k = if (head.known) (1 - kotlin.math.exp(-dt * 7)).toFloat() else 1f
         head.x += (x - head.x) * k; head.y += (y - head.y) * k; head.known = true
     }

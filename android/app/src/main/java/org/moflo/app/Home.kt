@@ -113,6 +113,9 @@ class Home private constructor(private val context: Context) {
         get() = prefs.getBoolean("modest", false)
         set(v) = prefs.edit().putBoolean("modest", v).apply()
 
+    /** Les animations sont coupées dans les réglages du téléphone. */
+    val calm get() = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
     /** Demander à GitHub s'il existe une nouvelle version. */
     var updates: Boolean
         get() = prefs.getBoolean("updates", true)

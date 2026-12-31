@@ -59,7 +59,7 @@ private fun buffer(data: FloatArray): Int {
  * téléphones. Un fond, des vignettes et des créatures dont chaque morceau a sa
  * matrice. À n'utiliser que sur le fil qui possède le contexte.
  */
-class Gl(private val detail: Int) {
+class Gl(val detail: Int) {
     private class Program(val id: Int) {
         private val at = HashMap<String, Int>()
         fun u(n: String) = at.getOrPut(n) { glGetUniformLocation(id, n) }
@@ -138,6 +138,7 @@ class Gl(private val detail: Int) {
             "$precision varying vec2 T; uniform float alpha; void main(){ float d=1.-smoothstep(.1,1.,length(T)); gl_FragColor=vec4(.10,.06,.24,1.)*d*alpha; }",
         ),
     )
+    private val many by lazy { Program(compile("attribute vec2 p,v; attribute vec4 c; varying vec2 T; varying vec4 K; void main(){ T=v; K=c; gl_Position=vec4(p,0.,1.); }", "$precision varying vec2 T; varying vec4 K; uniform sampler2D t; void main(){ gl_FragColor=texture2D(t,T)*K; }")) }
     private val quad = buffer(floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 1f, 1f, 0f))
     private val sprites = texture(Decor.sprites(if (detail > 512) 1024 else 512), mip = true)
     private var background = 0
@@ -218,6 +219,47 @@ class Gl(private val detail: Int) {
         glUniform4f(p.u("cam"), px(x), py(y), unit / w * 2, unit / h * 2)
         glUniform1f(p.u("alpha"), 1f); glUniform1f(p.u("burst"), 0f); glUniform4f(p.u("glass"), 0f, 0f, 0f, 0f)
         glUniform3f(p.u("light"), 1 - .3f * night, 1 - .26f * night, 1 - .08f * night)
+    }
+
+    /**
+     * Beaucoup de vignettes teintées en un seul appel : une grille entière et
+     * ses étincelles ne coûtent presque rien, même à un vieux téléphone.
+     */
+    inner class Batch(sheet: Bitmap, private val grid: Int, private val most: Int) {
+        private val from = texture(sheet, mip = true)
+        private val data = FloatArray(most * 6 * WIDE)
+        private val room = ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        private val vbo = IntArray(1).also { glGenBuffers(1, it, 0) }[0]
+        private var n = 0
+
+        /** Centre et taille en pixels. [glow] de 0 (peinture) à 1 (lumière qui s'ajoute). [plain] : une couleur unie aux bords nets, prise au milieu de la vignette. */
+        fun put(cell: Int, x: Float, y: Float, wide: Float, high: Float = wide, alpha: Float = 1f, turn: Float = 0f, rgb: Int = 0xFFFFFF, glow: Float = 0f, plain: Boolean = false) {
+            if (n >= most || alpha <= 0f) return
+            val c = if (turn == 0f) 1f else kotlin.math.cos(turn); val s = if (turn == 0f) 0f else kotlin.math.sin(turn)
+            val r = (rgb shr 16 and 255) / 255f * alpha; val g = (rgb shr 8 and 255) / 255f * alpha; val b = (rgb and 255) / 255f * alpha; val a = alpha * (1 - glow)
+            val u = (cell % grid).toFloat() / grid; val v = (cell / grid).toFloat() / grid; val d = 1f / grid
+            var o = n++ * 6 * WIDE
+            for (k in CORNERS) {
+                val i = k and 1; val j = k shr 1
+                val px = (i - .5f) * wide; val py = (j - .5f) * high
+                data[o++] = (x + px * c - py * s) / w * 2 - 1; data[o++] = 1 - (y + px * s + py * c) / h * 2
+                data[o++] = r; data[o++] = g; data[o++] = b; data[o++] = a
+                data[o++] = u + (if (plain) .5f else i.toFloat()) * d; data[o++] = v + (if (plain) .5f else j.toFloat()) * d
+            }
+        }
+
+        fun draw() {
+            if (n == 0) return
+            glUseProgram(many.id); glDisable(GL_DEPTH_TEST); glEnable(GL_BLEND)
+            glBindBuffer(GL_ARRAY_BUFFER, vbo)
+            room.clear(); room.put(data, 0, n * 6 * WIDE); room.position(0)
+            glBufferData(GL_ARRAY_BUFFER, n * 6 * WIDE * 4, room, GL_STREAM_DRAW)
+            glDisableVertexAttribArray(1); glDisableVertexAttribArray(3)
+            for ((i, size, at) in PARTS) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, size, GL_FLOAT, false, WIDE * 4, at * 4) }
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, from)
+            glDrawArrays(GL_TRIANGLES, 0, n * 6)
+            n = 0
+        }
     }
 
     /** Un solide simple : balle, œuf. */
@@ -328,5 +370,11 @@ class Gl(private val detail: Int) {
         private fun rgb(u: Int, c: Int) = glUniform3f(u, (c shr 16 and 255) / 255f, (c shr 8 and 255) / 255f, (c and 255) / 255f)
     }
 
-    private companion object { val LEGS = arrayOf(Part.LEG_FL, Part.LEG_FR, Part.LEG_BL, Part.LEG_BR) }
+    private companion object {
+        val LEGS = arrayOf(Part.LEG_FL, Part.LEG_FR, Part.LEG_BL, Part.LEG_BR)
+        /** Place, couleur, vignette : huit nombres par sommet. */
+        const val WIDE = 8
+        val CORNERS = intArrayOf(0, 1, 2, 2, 1, 3)
+        val PARTS = listOf(Triple(0, 2, 0), Triple(2, 4, 2), Triple(4, 2, 6))
+    }
 }

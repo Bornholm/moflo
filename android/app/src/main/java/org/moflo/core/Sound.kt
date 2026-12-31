@@ -102,6 +102,14 @@ class Studio(private val sheet: Sheet, private val young: Double) {
     /** Cinq notes, pour les jeux et le salut : toujours des lames, nettes et douces. */
     fun tone(i: Int) = finish(pluck(tuned(.0, 330.0) * 2.0.pow(doubleArrayOf(.0, 4.0, 7.0, 12.0, 9.0)[i % 5] / 12), .7), .46)
 
+    /** Les réactions en chaîne montent la gamme : plus elle est longue, plus on l'entend. Deux lames, à l'octave, sur un petit choc. */
+    fun chain(i: Int, rich: Boolean): FloatArray {
+        val semi = doubleArrayOf(.0, 2.0, 4.0, 7.0, 9.0, 12.0, 14.0, 16.0)[i.coerceIn(0, 7)]
+        val f = tuned(.0, 392.0) * 2.0.pow(semi / 12); val a = mix(pluck(f, .5), tap(f / 2, .1))
+        if (rich) { add(a, pluck(f * 2.0.pow(4 / 12.0), .4), (.05 * RATE).toInt(), .7); add(a, pluck(f * 2.0.pow(7 / 12.0), .4), (.1 * RATE).toInt(), .7) }
+        return finish(a, .34)
+    }
+
     // ---- Bruits ----
 
     /** Un bruit prêt à jouer, déjà à son volume. */

@@ -58,6 +58,7 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
                 g.onScore = { tell(Cue.Kick(true)); tell(Cue.Score(it)); if (it % 5 == 0) many(Puff.STAR, 8) }; g.onOver = { tell(Cue.Over) }
             }
             Game.BOXES -> boxes = BoxGame(a, wide + .12, random).also { g -> g.onScore = ::won; g.onOver = { tell(Cue.Over) }; g.onTurn = { tell(Cue.Turn(it)) }; g.onMove = { tell(Cue.Knock) } }
+            Game.MATCH -> {} // Le duel a sa propre scène.
             Game.ECHO -> echo = EchoGame(a, known, random).also { g -> g.onScore = ::won; g.onOver = { tell(Cue.Over) }; g.onTurn = { tell(Cue.Turn(it)) }; g.onMove = { tell(Cue.Move(it)) } }
         }
         repeat(20) { a.update(.033) }
@@ -81,6 +82,7 @@ class Arena(private val home: Home, private val game: Game, cue: (Cue) -> Unit) 
                 pass?.step(dt)
                 if (ball.depth > a.pose.depth) { ball(gl, toy!!, ball); actor(gl, a, b, dt, 0f) } else { actor(gl, a, b, dt, 0f); ball(gl, toy!!, ball) }
             }
+            Game.MATCH -> {}
             Game.ECHO -> { echo?.step(dt); actor(gl, a, b, dt, 0f) }
             Game.BOXES -> boxes?.let { g ->
                 g.step(dt)

@@ -11,6 +11,9 @@ import org.moflo.core.*
 object Debug {
     var guest: Card? = null
     var game: Game? = null
+    /** L'objectif du duel, avec tous les bonus et tous les malus. */
+    var goal: Goal? = null
+    var energy = 0
     var idea: Idea? = null
     var screen = Screen.HOME
     var recall = false
@@ -75,6 +78,11 @@ object Debug {
             if (life.salute.isEmpty()) life.salute = listOf(Stroke.TAP, Stroke.TAP, Stroke.UP)
         }
         if (i.hasExtra("auto")) auto = i.getBooleanExtra("auto", false)
+        // --es game MATCH --es goal PAINT --ei energy 24 --ei wins 6 --ef level 900
+        goal = i.getStringExtra("goal")?.let(Goal::valueOf)
+        energy = i.getIntExtra("energy", 0)
+        if (i.hasExtra("wins")) home.tell { life.duels.wins = i.getIntExtra("wins", 0) }
+        if (i.hasExtra("level")) home.tell { life.duels.rating = i.getFloatExtra("level", 620f).toDouble(); life.duels.peak = life.duels.rating }
         i.getStringExtra("game")?.let { game = Game.valueOf(it) }
         i.getStringExtra("guest")?.let { guest = Card.decode(it) ?: Card(seed(it), 90, setOf(Trick.WAVE), listOf(Topic.SPACE, Topic.SPORT), setOf(Accessory.HAT)) }
         // --ez cards true : le widget dans chaque activité, trois fois, dans files/cartes/.

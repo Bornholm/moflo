@@ -140,6 +140,9 @@ class Voice(private val context: Context, sheet: Sheet, young: Double) {
     /** Cinq notes, pour les jeux et le salut. */
     fun tone(i: Int) = out(true) { kept.getOrPut("ton$i") { studio.tone(i) } }
 
+    /** Une pièce qui éclate, à son rang dans la chaîne. */
+    fun chain(i: Int, rich: Boolean) = out(false) { kept.getOrPut("chaîne$i$rich") { studio.chain(i, rich) } }
+
     /** Le ronron, tant qu'on la caresse ou qu'elle est blottie. */
     fun purr(on: Boolean) {
         if (!on) { handler.post { Mixer.end(throat) }; return }

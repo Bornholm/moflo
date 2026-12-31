@@ -112,6 +112,7 @@ fun App() {
     } }
     when {
         card != null -> YardScreen(home, card) { guest = null; screen = Screen.HOME }
+        game == Game.MATCH -> DuelScreen(home) { game = null }
         game != null -> GameScreen(home, game!!) { game = null }
         feast != null -> key(feast) { FeastScreen(home, feast!!) { home.tell { life.path.feasts.removeAll { it.key == feast!!.key } }; look(); if (feast == null) grew = true } }
         screen == Screen.PATH -> PathScreen(home) { screen = Screen.BOOK }
@@ -479,6 +480,7 @@ fun RoomScreen(home: Home, onGame: (Game) -> Unit, go: (Screen) -> Unit) {
                         }
                     }
                     Panel.PLAY -> Column(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Cream).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DuelTile(home) { onGame(Game.MATCH) }
                         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PlayTile(R.string.ball, R.string.ball_about, Pale, 0) { panel = Panel.NONE; loop?.post { room.throwBall() } }
                             PlayTile(Game.PASS, home, onGame)

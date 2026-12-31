@@ -362,15 +362,27 @@ class Brain(val life: Life, internal val clock: Clock = Clock.LOCAL) {
     /** Fin de partie. Vrai si c'est un record. */
     fun played(g: Game, score: Int, now: Long): Boolean {
         val l = life; val i = g.ordinal
-        l.played[i] += 1.0; l.trust(.012)
-        l.path.practise(if (g == Game.ECHO) Talent.SONG else Talent.BALL, 1.0, now)
-        if (l.boredom > .25) l.moments++
-        l.boredom *= .5; l.longing *= .8
-        l.fatigue = min(1.0, l.fatigue + .03)
+        shared(g, now)
         val record = score > l.best[i]
         cheer(if (record) .3 else .1)
         if (record) { l.best[i] = score.toDouble(); if (score >= 3) l.remember(Event.RECORD, "${g.name}:$score", now) }
         return record
+    }
+
+    /** Ce que toute partie apporte, gagnée ou non. */
+    private fun shared(g: Game, now: Long) {
+        val l = life
+        l.played[g.ordinal] += 1.0; l.trust(.012)
+        l.path.practise(if (g == Game.ECHO) Talent.SONG else Talent.BALL, 1.0, now)
+        if (l.boredom > .25) l.moments++
+        l.boredom *= .5; l.longing *= .8
+        l.fatigue = min(1.0, l.fatigue + .03)
+    }
+
+    /** Fin d'un duel contre lui, de force [foe]. Rend le nouveau rang de l'enfant, s'il monte. */
+    fun duelled(result: Double, foe: Double, now: Long): Rank? {
+        shared(Game.MATCH, now); cheer(if (result == .5) .2 else .1)
+        return life.duels.record(result, foe)?.also { life.remember(Event.RECORD, "${Game.MATCH.name}:${it.name}", now) }
     }
 
     // ---- Le lien ----

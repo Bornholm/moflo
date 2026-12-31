@@ -9,6 +9,9 @@ enum class Say {
     SHOW, SOLO, OPINION, LINK, STORY, FRIEND, BED, TUCKED, DARK, DREAM, GREW,
 }
 
+/** Ce qu'il lance pendant un duel. */
+enum class Retort { START, MINE, YOURS, TICKLED, LUCKY, WON, LOST, EVEN }
+
 /** Une question que la créature pose, et ce qu'elle attend. */
 data class Line(val text: String, val offer: Offer = Offer.NONE)
 
@@ -53,6 +56,11 @@ class Speech(private val lang: Lang) {
         if (life.stage == Stage.BABY) return Line(babble(life.sheet, Say.GIFT, random))
         val (kid, grown) = text.split("//").map { it.trim() }
         return Line(if (life.stage == Stage.KID) kid else grown)
+    }
+    fun name(k: Rank) = ranks.getValue(lang)[k.ordinal]
+    fun retort(r: Retort, life: Life, random: Double = Math.random()): Line = retorts.getValue(lang)[r.ordinal].split("//").let { (kid, grown) ->
+        fun one(s: String) = s.split('|').let { it[(random * it.size).toInt().coerceIn(0, it.size - 1)].trim() }
+        aged(life, one(kid) + " // " + one(grown), random)
     }
     private fun row(c: Chapter) = chapters.getValue(lang)[c.tale.ordinal * Tale.CHAPTERS + c.number - 1].split('|').map { it.trim() }
 
@@ -128,6 +136,7 @@ class Speech(private val lang: Lang) {
             Event.TOPIC -> name(Topic.valueOf(m.arg)).let { t("Nouvelle passion : $it.", "New passion: $it.", "Nueva pasión: $it.") }
             Event.MET -> t("A joué dans la cour avec ${m.arg}.", "Played in the yard with ${m.arg}.", "Jugó en el patio con ${m.arg}.")
             Event.RECORD -> m.arg.substringAfter(':').let { n -> when (Game.valueOf(m.arg.substringBefore(':'))) {
+                Game.MATCH -> (Rank.entries.find { it.name == n } ?: Rank.SEED).let { k -> t("Au duel, tu es passé au rang « ${name(k)} ».", "In the duel, you reached the rank “${name(k)}”.", "En el duelo, subiste al rango «${name(k)}».") }
                 Game.PASS -> t("Record à vous deux : $n passes.", "Your record together: $n passes.", "Récord de los dos: $n pases.")
                 Game.BOXES -> t("Retrouvé $n fois de suite sous les cartons.", "Found $n times in a row under the boxes.", "Lo encontraste $n veces seguidas bajo las cajas.")
                 Game.ECHO -> t("Une suite de $n gestes, sans se tromper.", "A chain of $n moves, no mistakes.", "Una serie de $n gestos, sin error.")
@@ -263,6 +272,15 @@ class Speech(private val lang: Lang) {
             Lang.FR to row("Son ventre passe avant tout : il pensera au reste après un goûter.|Il a surtout besoin de repos.|Il apprend encore à te faire confiance. Ta main l’aide.|Il a envie de compagnie, plus que de jouer.|Il se demande si ce qu’il fait te plaît. Un encouragement ferait beaucoup.|Il va bien : le ventre plein, reposé, aimé. C’est là qu’il crée et qu’il apprend le mieux."),
             Lang.EN to row("Its belly comes first: everything else can wait until after a snack.|What it needs most is rest.|It’s still learning to trust you. Your hand helps.|It wants company more than games.|It wonders if you like what it does. A little praise would go a long way.|All is well: fed, rested, loved. That’s when it creates and learns best."),
             Lang.ES to row("Primero la pancita: lo demás puede esperar hasta después de una merienda.|Lo que más necesita es descansar.|Todavía está aprendiendo a confiar en ti. Tu mano ayuda.|Tiene ganas de compañía, más que de jugar.|Se pregunta si te gusta lo que hace. Animarlo un poco ayudaría mucho.|Está bien: con la pancita llena, descansado y querido. Así es como mejor crea y aprende."),
+        )
+        val ranks = mapOf(Lang.FR to row("Graine|Pousse|Feuille|Bourgeon|Fleur|Fruit|Grand arbre"), Lang.EN to row("Seed|Sprout|Leaf|Bud|Flower|Fruit|Great tree"), Lang.ES to row("Semilla|Brote|Hoja|Capullo|Flor|Fruto|Gran árbol"))
+        val retorts = mapOf(
+            Lang.FR to listOf("On joue !|Moi, moi ! // Prépare-toi, je me suis entraîné.|Que le meilleur gagne. Moi, donc.", "Boum !|T’as vu ? // Ça, c’était calculé. Presque.|Je m’épate.", "Oh !|Ouah ! // Hé ! C’était mon coup, ça.|D’accord. Impressionnant.", "Hihi ! Arrête ! // Hihi, non, pas les pattes !|C’est… hihi… pas du jeu !", "Encore toi ? // Tu rejoues ? Je m’assieds, alors.|Deux fois de suite, tranquille.",
+                "Gagné ! Encore ? // C’était serré. On remet ça ?|J’ai gagné ! Tu m’as fait transpirer.", "Bravo toi ! // Bien joué. Je note tes trucs.|Tu m’as eu. Revanche quand tu veux.", "Pareil ! // Égalité. On est vraiment pareils, nous deux."),
+            Lang.EN to listOf("Let’s play!|Me, me! // Get ready, I’ve been practicing.|May the best one win. So, me.", "Boom!|See that? // That was planned. Almost.|I amaze myself.", "Oh!|Wow! // Hey! That was my move.|Okay. Impressive.", "Hee hee! Stop! // Hee hee, not the paws!|That’s… hee hee… not fair!", "You again? // Another go? I’ll sit down, then.|Twice in a row. Sure.",
+                "I won! Again? // That was close. Another one?|I won! You made me sweat.", "Go you! // Well played. I’m taking notes.|You got me. Rematch any time.", "Same! // A tie. We really are alike, you and I."),
+            Lang.ES to listOf("¡A jugar!|¡Yo, yo! // Prepárate, estuve practicando.|Que gane el mejor. O sea, yo.", "¡Bum!|¿Viste? // Eso estaba calculado. Casi.|Me sorprendo a mí mismo.", "¡Oh!|¡Guau! // ¡Oye! Esa jugada era mía.|Bueno. Impresionante.", "¡Jiji! ¡Para! // ¡Jiji, en las patitas no!|¡Eso… jiji… no se vale!", "¿Otra vez tú? // ¿Juegas de nuevo? Entonces me siento.|Dos veces seguidas, qué tranquilo.",
+                "¡Gané! ¿Otra? // Estuvo reñido. ¿Otra vez?|¡Gané! Me hiciste sudar.", "¡Bravo, tú! // Bien jugado. Estoy tomando nota.|Me ganaste. Revancha cuando quieras.", "¡Igual! // Empate. De verdad nos parecemos."),
         )
         val talents = mapOf(Lang.FR to row("Le dessin|Le chant|La balle|La parole|Les copains"), Lang.EN to row("Drawing|Singing|Ball|Talking|Friends"), Lang.ES to row("El dibujo|El canto|La pelota|La palabra|Los amigos"))
         val ables = mapOf(

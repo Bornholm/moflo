@@ -424,6 +424,66 @@ object Decor {
     }
 
     /** Un cadeau, dans un carré de 100, posé sur sa base. */
+    // ---- Le duel : les pièces, ce qu'elles portent, et de quoi faire des étincelles ----
+
+    const val DUEL_GRID = 6
+    const val ROW = 7; const val COLUMN = 8; const val BOMB = 9; const val TWICE = 10; const val THORN = 11; const val ICE = 12
+    const val TILE = 13; const val HALO = 14; const val SHARD = 15; const val RING = 16; const val BEAM = 17; const val DOT = 18; const val MARK = 19; const val PAPER = 20; const val PAW = 21; const val CHIP = 22
+    const val MINUS = 23; const val DIGIT = 24; const val PLUS = 34; const val TIMES = 35
+    /** La couleur des éclats de chaque pièce ; la dernière est l'arc-en-ciel. */
+    val GEMS = intArrayOf(0xFF7D6B, 0x5DB8F5, 0xFFD166, 0x6FCF6B, 0xB98CF0, 0xF6EFDC, 0xFFFFFF, 0xFFFFFF)
+
+    fun duel(size: Int): Bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val s = size / DUEL_GRID.toFloat()
+        for (i in 0 until DUEL_GRID * DUEL_GRID) { c.save(); c.translate(i % DUEL_GRID * s, i / DUEL_GRID * s); c.clipRect(0f, 0f, s, s); c.scale(s / 100, s / 100); duel(c, i); c.restore() }
+    }
+
+    /** Une vignette du duel, dans un carré de cent. Des formes toutes différentes : la couleur n'est jamais seule à les distinguer. */
+    fun duel(c: Canvas, cell: Int) {
+        val d = Pen(c); val white = 0xFFFFFF
+        /** Une forme pleine, son ombre au pied, son reflet. */
+        fun gem(rgb: Int, shape: Path) {
+            val dark = blend(rgb, INK, .38)
+            d.p.color = solid(dark); d.p.style = Paint.Style.FILL_AND_STROKE; d.p.strokeWidth = 7f; c.drawPath(shape, d.p); d.p.style = Paint.Style.FILL
+            c.save(); c.clipPath(shape); d.p.color = solid(blend(rgb, dark, .35)); c.drawPath(shape, d.p)
+            c.translate(0f, -7f); d.p.color = solid(rgb); c.drawPath(shape, d.p); c.restore()
+        }
+        fun shine(x: Float, y: Float) { d.p.color = solid(white); d.p.alpha = 190; c.save(); c.rotate(-32f, x, y); c.drawOval(RectF(x - 10, y - 5.5f, x + 10, y + 5.5f), d.p); c.restore(); d.p.alpha = 255 }
+        fun petals(n: Int, r: Float, at: Float) = Path().apply { for (k in 0 until n) { val a = 2 * PI * k / n - PI / 2; addCircle(50 + at * cos(a).toFloat(), 50 + at * sin(a).toFloat(), r, Path.Direction.CW) }; if (android.os.Build.VERSION.SDK_INT >= 19) op(Path().apply { addCircle(50f, 50f, at, Path.Direction.CW) }, Path.Op.UNION) }
+        fun burst(n: Int, far: Float, near: Float) = Path().apply { for (k in 0 until 2 * n) { val a = PI * k / n - PI / 2; val r = if (k % 2 == 0) far else near; val x = 50 + r * cos(a).toFloat(); val y = 50 + r * sin(a).toFloat(); if (k == 0) moveTo(x, y) else lineTo(x, y) }; close() }
+        fun radial(vararg stops: Pair<Float, Int>) { d.p.shader = android.graphics.RadialGradient(50f, 50f, 48f, stops.map { it.second }.toIntArray(), stops.map { it.first }.toFloatArray(), android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 100f, 100f, d.p); d.p.shader = null }
+        fun letter(t: String) { d.p.textSize = 92f; d.p.isFakeBoldText = true; d.p.textAlign = Paint.Align.CENTER; d.p.style = Paint.Style.STROKE; d.p.strokeWidth = 15f; d.p.color = solid(INK); c.drawText(t, 50f, 82f, d.p); d.p.style = Paint.Style.FILL; d.p.color = solid(white); c.drawText(t, 50f, 82f, d.p) }
+        fun arrows() { for (m in 0..1) { c.save(); if (m == 1) c.rotate(180f, 50f, 50f); d.line(INK, 15f, 28f, 34f, 12f, 50f, 28f, 66f); d.line(white, 8f, 28f, 34f, 12f, 50f, 28f, 66f); c.restore() }; d.line(INK, 14f, 32f, 50f, 68f, 50f); d.line(white, 7f, 32f, 50f, 68f, 50f) }
+        when (cell) {
+            0 -> { gem(GEMS[0], Path().apply { moveTo(50f, 88f); cubicTo(4f, 58f, 8f, 16f, 32f, 16f); cubicTo(42f, 16f, 48f, 22f, 50f, 30f); cubicTo(52f, 22f, 58f, 16f, 68f, 16f); cubicTo(92f, 16f, 96f, 58f, 50f, 88f); close() }); shine(29f, 32f) }
+            1 -> { gem(GEMS[1], Path().apply { moveTo(50f, 9f); cubicTo(58f, 28f, 80f, 42f, 80f, 62f); cubicTo(80f, 80f, 67f, 91f, 50f, 91f); cubicTo(33f, 91f, 20f, 80f, 20f, 62f); cubicTo(20f, 42f, 42f, 28f, 50f, 9f); close() }); shine(37f, 57f) }
+            2 -> { gem(GEMS[2], burst(5, 42f, 21f)); shine(41f, 38f) }
+            3 -> { gem(GEMS[3], Path().apply { moveTo(16f, 86f); cubicTo(8f, 40f, 40f, 12f, 88f, 13f); cubicTo(90f, 60f, 62f, 92f, 16f, 86f); close() }); d.line(blend(GEMS[3], INK, .38), 5f, 20f, 82f, 66f, 35f); shine(39f, 38f) }
+            4 -> { gem(GEMS[4], petals(6, 16f, 25f)); d.disc(50f, 48f, 12f, SUN); shine(36f, 28f) }
+            5 -> { gem(GEMS[5], Path().apply { moveTo(60f, 10f); cubicTo(28f, 8f, 10f, 32f, 14f, 56f); cubicTo(18f, 82f, 46f, 97f, 72f, 85f); cubicTo(80f, 81f, 85f, 76f, 88f, 70f); cubicTo(58f, 76f, 36f, 44f, 60f, 10f); close() }); shine(29f, 38f) }
+            6 -> { val colors = intArrayOf(GEMS[0], GEMS[2], GEMS[3], GEMS[1], GEMS[4]); d.disc(50f, 50f, 42f, INK); d.p.style = Paint.Style.FILL; for (k in 0..4) { d.p.color = solid(colors[k]); c.drawArc(RectF(12f, 12f, 88f, 88f), k * 72f - 90, 73f, true, d.p) }; d.disc(50f, 50f, 17f, INK); d.p.color = solid(white); c.drawPath(burst(4, 17f, 6f), d.p); shine(34f, 28f) }
+            ROW -> arrows()
+            COLUMN -> { c.save(); c.rotate(90f, 50f, 50f); arrows(); c.restore() }
+            BOMB -> { d.arc(INK, 15f, 50f, 50f, 24f, 0f, 360f); d.arc(white, 8f, 50f, 50f, 24f, 0f, 360f); d.disc(50f, 50f, 9f, INK); d.disc(50f, 50f, 6f, white) }
+            TWICE -> { d.disc(72f, 73f, 25f, INK); d.disc(72f, 73f, 21f, SUN); d.p.textSize = 30f; d.p.isFakeBoldText = true; d.p.textAlign = Paint.Align.CENTER; d.p.color = solid(INK); c.drawText("×2", 72f, 84f, d.p) }
+            THORN -> { val r = 0x7A3B6E; for (k in 0..9) { c.save(); c.rotate(k * 36f + 8, 50f, 50f); d.poly(r, 43f, 14f, 50f, 0f, 57f, 14f); c.restore() }; d.arc(r, 8f, 50f, 50f, 38f, 0f, 360f); d.line(r, 6f, 24f, 26f, 48f, 40f, 40f, 60f, 74f, 76f) }
+            ICE -> { d.p.color = solid(0xBFE8FF); d.p.alpha = 150; c.drawRoundRect(RectF(5f, 5f, 95f, 95f), 20f, 20f, d.p); d.p.alpha = 255; d.p.style = Paint.Style.STROKE; d.p.strokeWidth = 5f; d.p.color = solid(0xEAF8FF); c.drawRoundRect(RectF(7f, 7f, 93f, 93f), 18f, 18f, d.p); d.p.style = Paint.Style.FILL; d.line(white, 5f, 20f, 40f, 40f, 20f); d.line(white, 4f, 62f, 90f, 74f, 66f, 90f, 60f); d.line(white, 4f, 74f, 66f, 66f, 54f) }
+            TILE -> { d.p.color = solid(white); c.drawRoundRect(RectF(3f, 3f, 97f, 97f), 17f, 17f, d.p) }
+            HALO -> radial(0f to 0xFFFFFFFF.toInt(), .35f to 0x70FFFFFF, 1f to 0x00FFFFFF)
+            SHARD -> { d.p.color = solid(white); c.drawPath(burst(4, 46f, 13f), d.p) }
+            RING -> { d.p.style = Paint.Style.STROKE; d.p.color = solid(white); for ((wide, a) in listOf(18f to 60, 11f to 120, 5f to 255)) { d.p.strokeWidth = wide; d.p.alpha = a; c.drawCircle(50f, 50f, 38f, d.p) }; d.p.style = Paint.Style.FILL; d.p.alpha = 255 }
+            BEAM -> { d.p.shader = android.graphics.LinearGradient(0f, 4f, 0f, 96f, intArrayOf(0x00FFFFFF, 0x80FFFFFF.toInt(), -1, 0x80FFFFFF.toInt(), 0x00FFFFFF), floatArrayOf(0f, .36f, .5f, .64f, 1f), android.graphics.Shader.TileMode.CLAMP); c.drawRect(2f, 0f, 98f, 100f, d.p); d.p.shader = null }
+            DOT -> d.disc(50f, 50f, 40f, white)
+            MARK -> { d.p.style = Paint.Style.STROKE; d.p.strokeWidth = 8f; d.p.color = solid(white); c.drawRoundRect(RectF(6f, 6f, 94f, 94f), 20f, 20f, d.p); d.p.style = Paint.Style.FILL }
+            PAPER -> d.box(14f, 30f, 86f, 70f, white)
+            // Le dessous de sa patte : elle prend la couleur de la créature.
+            PAW -> { d.disc(50f, 56f, 41f, 0x5A5470, 38f); d.disc(50f, 54f, 38f, white, 35f); val pad = 0xE8A0A8; d.disc(50f, 66f, 17f, pad, 13f); d.disc(27f, 48f, 7.5f, pad, 9f); d.disc(42f, 36f, 7.5f, pad, 9f); d.disc(58f, 36f, 7.5f, pad, 9f); d.disc(73f, 48f, 7.5f, pad, 9f) }
+            CHIP -> d.poly(white, 50f, 10f, 88f, 80f, 16f, 66f)
+            MINUS -> letter("-"); PLUS -> letter("+"); TIMES -> letter("×")
+            in DIGIT..DIGIT + 9 -> letter("${cell - DIGIT}")
+        }
+    }
+
     fun gift(c: Canvas, g: Gift) {
         val d = Pen(c)
         when (g) {

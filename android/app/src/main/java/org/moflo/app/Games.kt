@@ -27,9 +27,9 @@ import org.moflo.gl.Arena
 import org.moflo.gl.Cue
 import org.moflo.gl.Loop
 
-val Game.title get() = when (this) { Game.PASS -> R.string.pass_title; Game.BOXES -> R.string.boxes_title; Game.ECHO -> R.string.echo_title }
-val Game.about get() = when (this) { Game.PASS -> R.string.pass_about; Game.BOXES -> R.string.boxes_about; Game.ECHO -> R.string.echo_about }
-val Game.color get() = when (this) { Game.PASS -> Sun; Game.BOXES -> Mint; Game.ECHO -> Coral }
+val Game.title get() = when (this) { Game.PASS -> R.string.pass_title; Game.BOXES -> R.string.boxes_title; Game.ECHO -> R.string.echo_title; Game.MATCH -> R.string.duel_title }
+val Game.about get() = when (this) { Game.PASS -> R.string.pass_about; Game.BOXES -> R.string.boxes_about; Game.ECHO -> R.string.echo_about; Game.MATCH -> R.string.duel_about }
+val Game.color get() = when (this) { Game.PASS -> Sun; Game.BOXES -> Mint; Game.ECHO -> Coral; Game.MATCH -> Color(0xFFB9A7FF) }
 
 @Composable
 fun GameScreen(home: Home, game: Game, done: () -> Unit) {
@@ -86,7 +86,7 @@ fun GameScreen(home: Home, game: Game, done: () -> Unit) {
                 Text("$score", style = MaterialTheme.typography.headlineLarge, color = Sun, modifier = Modifier.semantics { contentDescription = spoken; liveRegion = LiveRegionMode.Polite })
             }
             // En haut : elle ne cache jamais la créature.
-            val help = if (over) null else when (game) { Game.PASS -> if (score < 2) R.string.pass_help else null; Game.BOXES -> if (yours) R.string.boxes_help else R.string.boxes_watch; Game.ECHO -> if (yours) R.string.echo_help else R.string.echo_watch }
+            val help = if (over) null else when (game) { Game.PASS -> if (score < 2) R.string.pass_help else null; Game.BOXES -> if (yours) R.string.boxes_help else R.string.boxes_watch; Game.ECHO -> if (yours) R.string.echo_help else R.string.echo_watch; Game.MATCH -> null }
             if (help != null) Text(stringResource(help), style = MaterialTheme.typography.bodyLarge, color = Cream, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(18.dp)).background(Ink.copy(alpha = .75f)).padding(horizontal = 18.dp, vertical = 10.dp))
             Spacer(Modifier.weight(1f))
             if (over) {
