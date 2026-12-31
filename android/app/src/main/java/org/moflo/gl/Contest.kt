@@ -389,7 +389,7 @@ class Contest(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
         side += ((if (his) 1f else 0f) - side) * (1 - exp(-d * 8))
         for (i in 0 until Board.N) tinted[i] = min(1f, tinted[i] + d * 4)
         for (t in tiles) if (t != null) { t.squash *= exp(-d * 9); t.wobble = max(0f, t.wobble - d * 2.2f) }
-        if (!(phase == Phase.PAW || phase == Phase.SWAP && mover0 == 1)) pawIn = max(0f, pawIn - d * 4)
+        if (!(phase == Phase.PAW || phase == Phase.SWAP && mover0 == 1)) pawIn = max(0f, pawIn - d * 5)
         when (phase) {
             Phase.INTRO, Phase.END -> { actor.watch = .0 to .15; if (phase == Phase.END && duel.result > 0 && at > .6 && at < 4 && random.nextFloat() < d * 5) confetti(0f) }
             Phase.IDLE -> {
@@ -402,23 +402,25 @@ class Contest(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
                 actor.watch = sin(at * 3.1) * .7 to -.75
                 val c = choice
                 if (c != null && at > ponder) {
-                    if (c.power == Power.TICKLE || c.power == Power.SWIRL) { choice = null; act(c) } else { go(Phase.PAW); pawX = frame.x(actor.pose.x); pawY = top - cell * .3f }
+                    if (c.power == Power.TICKLE || c.power == Power.SWIRL) { choice = null; act(c) } else { go(Phase.PAW); pawPress = 0f; pawX = frame.x(actor.pose.x); pawY = top - cell * .3f; wasX = pawX; wasY = pawY }
                 }
             }
             Phase.PAW -> {
                 val c = choice ?: return
-                val k = (at / .5).coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }.toFloat()
+                val k = (at / .75).coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }.toFloat()
                 val x0 = frame.x(actor.pose.x); val y0 = top - cell * .3f
                 pawX = x0 + (cx(c.a) - x0) * k; pawY = y0 + (cy(c.a) - y0) * k - sin(k * PI).toFloat() * cell * .8f; pawIn = min(1f, pawIn + d * 6)
                 actor.watch = ((pawX / frame.w - .5) * 1.7).coerceIn(-1.0, 1.0) to -.8
-                actor.lean = .0
-                pawPress = if (at > .5) 1f else 0f
-                if (at > .68) { choice = null; mover0 = 1; act(c) }
+                tilt = ((cx(c.a) - x0) / frame.w * sin(k * PI).toFloat() * 1.1f).coerceIn(-.5f, .5f)
+                val was = pawPress; pawPress = ((at - .76) / .1).coerceIn(.0, 1.0).toFloat()
+                if (was < 1f && pawPress >= 1f) ring(cx(c.a), cy(c.a), 1.6f, fur)
+                trail(d)
+                if (at > .92) { choice = null; mover0 = 1; act(c) }
             }
             Phase.SWAP, Phase.BACK -> {
                 val k = (at / .16).coerceIn(.0, 1.0).let { it * it * (3 - 2 * it) }.toFloat()
                 for (i in listOf(pair.first, pair.second)) tiles[i]?.let { it.x = it.fromX + (it.toX - it.fromX) * k; it.y = it.fromY + (it.toY - it.fromY) * k }
-                if (mover0 == 1) { val (p, q) = pair; pawX = cx(p) + (cx(q) - cx(p)) * k; pawY = cy(p) + (cy(q) - cy(p)) * k }
+                if (mover0 == 1) { val (p, q) = pair; pawX = cx(p) + (cx(q) - cx(p)) * k; pawY = cy(p) + (cy(q) - cy(p)) * k; trail(d) }
                 if (k >= 1f) if (phase == Phase.SWAP) { mover0 = 0; swapped() } else settleBack()
             }
             Phase.BURST -> if (at > burstFor) drop()
@@ -492,13 +494,31 @@ class Contest(private val home: Home, cue: (Cue) -> Unit) : Scene(cue) {
 
     private fun paw(g: Gl.Batch) {
         if (pawIn <= 0f) return
-        // Le bras passe par-dessus le bord de la table.
-        val x0 = frame.x(actor.pose.x); val y0 = top - cell * .05f; val rgb = self.sheet.colors.main
-        val s = cell * 1.15f * (1 - .12f * pawPress)
-        val n = (kotlin.math.hypot(pawX - x0, pawY - y0) / (cell * .16f)).toInt().coerceIn(4, 60)
-        for (k in 0 until n) { val t = k / n.toFloat(); g.put(Decor.DOT, x0 + (pawX - x0) * t, y0 + (pawY + cell * .1f - y0) * t, cell * (.7f + .1f * t), alpha = pawIn, rgb = mix(rgb, 0x5A5470, .12f)) }
-        g.put(Decor.PAW, pawX + cell * .08f, pawY + cell * .14f, s, alpha = pawIn, turn = ((x0 - pawX) / frame.w) * .9f + 3.1416f, rgb = rgb)
+        // Son empreinte flotte au-dessus des pièces, puis se pose pour en faire glisser une.
+        val rgb = fur; val up = 1 - pawPress
+        val y = pawY - cell * (.16f + .05f * sin(time * 6).toFloat()) * up
+        val s = cell * (1.12f + .22f * up) * (if (phase == Phase.PAW || phase == Phase.SWAP) .5f + .5f * pawIn else 1.3f - .3f * pawIn)
+        g.put(Decor.HALO, pawX, pawY + cell * .2f, cell * 1.2f, cell * .9f, alpha = .45f * pawIn * up, rgb = 0x101436)
+        g.put(Decor.HALO, pawX, y, s * 1.9f, alpha = .6f * pawIn, rgb = rgb, glow = 1f)
+        g.put(Decor.PAW, pawX, y, s, alpha = pawIn, turn = tilt, rgb = rgb)
     }
+    /** Sa couleur, avivée : une fourrure sombre se verrait mal sur la grille. */
+    private val fur = FloatArray(3).let { h -> android.graphics.Color.colorToHSV(self.sheet.colors.main or (0xFF shl 24), h); h[1] = min(.62f, h[1] * 1.1f); h[2] = 1f; android.graphics.Color.HSVToColor(h) and 0xFFFFFF }
+    /** L'empreinte penche du côté où elle va. */
+    private var tilt = 0f
+
+    /** Ce qu'elle sème derrière elle, réparti sur tout le chemin parcouru depuis l'image d'avant. */
+    private fun trail(d: Float) {
+        dust += d * (if (calm) 6 else if (modest) 45 else 110)
+        val n = dust.toInt(); dust -= n
+        for (k in 1..n) {
+            val t = k / n.toFloat(); val x = wasX + (pawX - wasX) * t; val y = wasY + (pawY - wasY) * t
+            spark(if (random.nextInt(4) == 0) Decor.DOT else Decor.SHARD, x + (random.nextFloat() - .5f) * cell * .8f, y + (random.nextFloat() - .4f) * cell * .7f, random.nextFloat() * 6.28f, cell * (.2f + .8f * random.nextFloat()), cell * (.16f + .26f * random.nextFloat()), .5f + .6f * random.nextFloat(), if (random.nextInt(3) == 0) 0xFFFFFF else fur, fall = 1.2f, glow = .6f)
+        }
+        wasX = pawX; wasY = pawY
+    }
+    private var wasX = 0f; private var wasY = 0f
+    private var dust = 0f
 
     // ---- Les étincelles ----
 

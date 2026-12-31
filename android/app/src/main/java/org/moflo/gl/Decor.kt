@@ -476,8 +476,12 @@ object Decor {
             DOT -> d.disc(50f, 50f, 40f, white)
             MARK -> { d.p.style = Paint.Style.STROKE; d.p.strokeWidth = 8f; d.p.color = solid(white); c.drawRoundRect(RectF(6f, 6f, 94f, 94f), 20f, 20f, d.p); d.p.style = Paint.Style.FILL }
             PAPER -> d.box(14f, 30f, 86f, 70f, white)
-            // Le dessous de sa patte : elle prend la couleur de la créature.
-            PAW -> { d.disc(50f, 56f, 41f, 0x5A5470, 38f); d.disc(50f, 54f, 38f, white, 35f); val pad = 0xE8A0A8; d.disc(50f, 66f, 17f, pad, 13f); d.disc(27f, 48f, 7.5f, pad, 9f); d.disc(42f, 36f, 7.5f, pad, 9f); d.disc(58f, 36f, 7.5f, pad, 9f); d.disc(73f, 48f, 7.5f, pad, 9f) }
+            // Une empreinte : un coussinet et quatre doigts, cernés, à teinter de la couleur de la créature.
+            PAW -> for ((grow, rgb) in listOf(5f to INK, 0f to white)) {
+                d.p.color = solid(rgb)
+                c.drawPath(Path().apply { moveTo(50f, 46f - grow); cubicTo(66f + grow, 46f - grow, 80f + grow, 64f, 76f + grow, 78f); cubicTo(73f + grow, 90f + grow, 60f, 86f + grow, 50f, 86f + grow); cubicTo(40f, 86f + grow, 27f - grow, 90f + grow, 24f - grow, 78f); cubicTo(20f - grow, 64f, 34f - grow, 46f - grow, 50f, 46f - grow); close() }, d.p)
+                for ((x, y, lean) in listOf(Triple(18f, 46f, -24f), Triple(38f, 25f, -8f), Triple(62f, 25f, 8f), Triple(82f, 46f, 24f))) { c.save(); c.rotate(lean, x, y); d.disc(x, y, 9.5f + grow, rgb, 13f + grow); c.restore() }
+            }
             CHIP -> d.poly(white, 50f, 10f, 88f, 80f, 16f, 66f)
             MINUS -> letter("-"); PLUS -> letter("+"); TIMES -> letter("×")
             in DIGIT..DIGIT + 9 -> letter("${cell - DIGIT}")
